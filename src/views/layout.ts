@@ -29,7 +29,7 @@ export function layout(opts: {
 }): string {
   const { lang } = opts;
   const home = opts.path === "/" || opts.path.startsWith("/?");
-  const langs: Lang[] = ["ko", "th", "en"];
+  const langs: Lang[] = ["th", "ko", "en"];
   const langLinks = langs
     .map((code) => {
       const on = code === lang ? " on" : "";

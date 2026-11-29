@@ -1,4 +1,28 @@
 (function () {
+  const video = document.querySelector(".hero-video");
+  if (video) {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      if (reduce.matches) {
+        video.pause();
+        return;
+      }
+      video.muted = true;
+      const pending = video.play();
+      if (pending && pending.catch) pending.catch(() => {});
+    };
+    sync();
+    if (reduce.addEventListener) reduce.addEventListener("change", sync);
+  }
+  const bar = document.querySelector(".sticky-cta");
+  const hero = document.querySelector(".hero");
+  if (bar && hero && "IntersectionObserver" in window) {
+    const watcher = new IntersectionObserver(([entry]) => {
+      bar.classList.toggle("is-hidden", entry.isIntersecting);
+    });
+    watcher.observe(hero);
+  }
+
   const boot = document.getElementById("boot");
   if (boot) {
     const pricing = JSON.parse(boot.dataset.pricing || "{}");

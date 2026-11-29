@@ -55,20 +55,32 @@ export function landingPage(opts: {
 
   const body = `
   <section class="hero">
-    <div class="wrap hero-grid">
-      <div>
-        <p class="kicker">${esc(t(lang, "hero_kicker"))}</p>
-        <h1>${esc(t(lang, "hero_title"))}</h1>
-        <p class="lede">${esc(t(lang, "hero_sub"))}</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="/apply">${esc(t(lang, "hero_cta"))}</a>
-          <a class="btn btn-ghost" href="#pricing">${esc(t(lang, "hero_secondary"))}</a>
-        </div>
-        <p class="chip">${esc(t(lang, "hero_chip", { price: formatBaht(lang, BASE_PRICE[8]) }))}</p>
+    <div class="wrap">
+      <div class="hero-media">
+        <img class="hero-still" src="/examples/hero-poster.jpg" alt="${esc(t(lang, "hero_video_alt"))}" width="720" height="900">
+        <video class="hero-video" autoplay muted loop playsinline poster="/examples/hero-poster.jpg" preload="metadata" width="720" height="900">
+          <source src="/examples/hero.webm" type="video/webm">
+          <source src="/examples/hero.mp4" type="video/mp4">
+        </video>
       </div>
-      <figure class="hero-figure">
-        <img src="/examples/person-set.svg" alt="${esc(t(lang, "examples_person"))}" width="640" height="640">
-      </figure>
+      <p class="kicker">${esc(t(lang, "hero_kicker"))}</p>
+      <h1>${t(lang, "hero_title").split("\n").map((line) => `<span class="hero-line">${esc(line)}</span>`).join("")}</h1>
+      <p class="lede">${esc(t(lang, "hero_sub"))}</p>
+      <div class="ba" aria-label="${esc(t(lang, "ba_from"))} → ${esc(t(lang, "ba_to"))}">
+        <figure>
+          <img src="/examples/self-photo.jpg" alt="${esc(t(lang, "ba_from"))}" width="480" height="640">
+          <figcaption>${esc(t(lang, "ba_from"))}</figcaption>
+        </figure>
+        <span class="ba-arrow" aria-hidden="true">→</span>
+        <figure>
+          <img src="/examples/self-stickers.png" alt="${esc(t(lang, "ba_to"))}" width="640" height="480">
+          <figcaption>${esc(t(lang, "ba_to"))}</figcaption>
+        </figure>
+      </div>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/apply">${esc(t(lang, "hero_cta"))}</a>
+        <a class="btn btn-ghost" href="#examples">${esc(t(lang, "hero_secondary"))}</a>
+      </div>
     </div>
   </section>
   <section class="section" id="how">
@@ -84,29 +96,27 @@ export function landingPage(opts: {
   </section>
   <section class="section section-alt" id="examples">
     <div class="wrap">
-      <h2>${esc(t(lang, "examples_title"))}</h2>
-      <p class="note">${esc(t(lang, "examples_note"))}</p>
-      <div class="examples">
-        <figure class="example">
-          <img src="/examples/person-set.svg" alt="${esc(t(lang, "examples_person"))}" width="640" height="640">
-          <figcaption>${esc(t(lang, "examples_person"))}</figcaption>
-        </figure>
-        <figure class="example">
-          <img src="/examples/pet-set.svg" alt="${esc(t(lang, "examples_pet"))}" width="640" height="640">
-          <figcaption>${esc(t(lang, "examples_pet"))}</figcaption>
-        </figure>
-        <figure class="example">
-          <video controls playsinline preload="metadata" poster="/examples/animated-poster.svg">
-            <source src="/examples/animated-preview.mp4" type="video/mp4">
-          </video>
-          <figcaption>${esc(t(lang, "examples_video"))}</figcaption>
-        </figure>
-      </div>
+      <h2>${esc(t(lang, "ex_title"))}</h2>
+      ${useCase(lang, "ex_self", "ex_self_line", "/examples/self-photo.jpg", "/examples/self-stickers.png")}
+      ${useCase(lang, "ex_couple", "ex_couple_line", "/examples/couple-photo.jpg", "/examples/couple-stickers.png")}
+      ${useCase(lang, "ex_pet", "ex_pet_line", "/examples/pet-photo.jpg", "/examples/pet-stickers.png")}
     </div>
   </section>
-  <section class="section" id="pricing">
+  <section class="section" id="value">
+    <div class="wrap">
+      <h2>${esc(t(lang, "value_title"))}</h2>
+      <ul class="rules">
+        <li>${esc(t(lang, "value_only"))}</li>
+        <li>${esc(t(lang, "value_copy"))}</li>
+        <li>${esc(t(lang, "value_rev", { included: INCLUDED_REVISIONS }))}</li>
+        <li>${esc(t(lang, "value_cap"))}</li>
+      </ul>
+    </div>
+  </section>
+  <section class="section section-alt" id="pricing">
     <div class="wrap">
       <h2>${esc(t(lang, "price_title"))}</h2>
+      <p class="note">${esc(t(lang, "price_frame", { price: formatBaht(lang, BASE_PRICE[8]) }))}</p>
       <p class="note">${esc(t(lang, "price_lead"))}</p>
       <div class="table-scroll">
         <table class="price">
@@ -227,7 +237,7 @@ export function landingPage(opts: {
 
   return layout({
     lang,
-    title: `${t(lang, "hero_title")} · LoveYou`,
+    title: `${t(lang, "hero_title").replaceAll("\n", " ")} · LoveYou`,
     description: t(lang, "meta_desc"),
     path: opts.path,
     user: opts.user,
@@ -236,6 +246,22 @@ export function landingPage(opts: {
     body,
     sticky: true,
   });
+}
+
+function useCase(lang: Lang, title: "ex_self" | "ex_couple" | "ex_pet", line: "ex_self_line" | "ex_couple_line" | "ex_pet_line", photo: string, stickers: string): string {
+  return `<article class="case">
+    <h3>${esc(t(lang, title))}</h3>
+    <div class="case-row">
+      <figure>
+        <img src="${photo}" alt="${esc(t(lang, "ba_from"))}" width="480" height="640">
+      </figure>
+      <span class="case-arrow" aria-hidden="true">→</span>
+      <figure>
+        <img src="${stickers}" alt="${esc(t(lang, "ba_to"))}" width="640" height="480">
+      </figure>
+    </div>
+    <p class="case-line">${esc(t(lang, line))}</p>
+  </article>`;
 }
 
 function faq(lang: Lang, question: "faq_q1" | "faq_q2" | "faq_q3" | "faq_q4" | "faq_q5" | "faq_q6" | "faq_q7", answer: string): string {
