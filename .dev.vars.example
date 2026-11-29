@@ -1,0 +1,21 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+# These are empty names only. Generate SESSION_SECRET with:
+#   openssl rand -base64 32
+
+SESSION_SECRET=
+LINE_LOGIN_CHANNEL_ID=
+LINE_LOGIN_CHANNEL_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+ADMIN_EMAILS=
+ADMIN_LINE_USER_IDS=
+
+# Optional. Leave blank until the owner sets real payout details.
+PAYMENT_BANK_NAME=
+PAYMENT_ACCOUNT_NAME=
+PAYMENT_ACCOUNT_NUMBER=
+PAYMENT_PROMPTPAY_ID=
+
+# Optional signed webhook. Both must be set or neither is used.
+WEBHOOK_URL=
+WEBHOOK_SECRET=

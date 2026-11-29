@@ -1,0 +1,61 @@
+# LoveYou — loveyou.pmaxone.com
+# Replace database_id before the first remote deploy.
+# Payment accounts, OAuth secrets, and the webhook are Wrangler secrets.
+# Names only live here. Values never belong in git.
+
+name = "loveyou-pmaxone"
+main = "src/index.ts"
+compatibility_date = "2026-11-29"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# Canonical origin used for OAuth redirect_uri on public hosts.
+# Localhost and 127.0.0.1 ignore this and use the request origin.
+[vars]
+PUBLIC_BASE_URL = "https://loveyou.pmaxone.com"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+# OAuth callbacks carry ?code= and signed photo URLs carry ?sig=.
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Custom domain. Uncomment after the pmaxone.com zone is on this account
+# and loveyou.pmaxone.com is delegated. See docs/SETUP.md.
+# [[routes]]
+# pattern = "loveyou.pmaxone.com"
+# custom_domain = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "loveyou-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "loveyou-photos"
+
+[secrets]
+required = [
+  "LINE_LOGIN_CHANNEL_ID",
+  "LINE_LOGIN_CHANNEL_SECRET",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "SESSION_SECRET",
+  "ADMIN_EMAILS",
+  "ADMIN_LINE_USER_IDS",
+]
