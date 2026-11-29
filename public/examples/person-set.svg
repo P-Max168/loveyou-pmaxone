@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="Person sticker placeholder">
+  <rect width="640" height="640" rx="48" fill="#fff7f2"/>
+  <g fill="none" stroke="#2a140f" stroke-width="8">
+    <circle cx="170" cy="230" r="78" fill="#ffe4ea"/>
+    <circle cx="400" cy="210" r="70" fill="#fff1c9"/>
+    <circle cx="250" cy="450" r="74" fill="#e7f8ee"/>
+    <circle cx="470" cy="430" r="82" fill="#efe7ff"/>
+  </g>
+  <g fill="#2a140f">
+    <circle cx="150" cy="220" r="6"/><circle cx="186" cy="220" r="6"/>
+    <path d="M148 248c12 12 30 12 42 0" fill="none" stroke="#2a140f" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="382" cy="200" r="6"/><circle cx="416" cy="200" r="6"/>
+    <path d="M384 228c10 8 24 8 34 0" fill="none" stroke="#2a140f" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="232" cy="438" r="6"/><circle cx="268" cy="438" r="6"/>
+    <circle cx="450" cy="418" r="6"/><circle cx="490" cy="418" r="6"/>
+  </g>
+</svg>

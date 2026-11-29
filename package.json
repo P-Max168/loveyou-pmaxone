@@ -1,0 +1,28 @@
+{
+  "name": "loveyou-pmaxone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LoveYou by PMax Lab — custom LINE sticker applications on Cloudflare Workers.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "types": "wrangler types"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/P-Max168/loveyou-pmaxone.git"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0"
+  }
+}
