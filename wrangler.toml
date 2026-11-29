@@ -1,5 +1,5 @@
 # LoveYou — loveyou.pmaxone.com
-# Replace database_id before the first remote deploy.
+# D1 loveyou-db (production).
 # Payment accounts, OAuth secrets, and the webhook are Wrangler secrets.
 # Names only live here. Values never belong in git.
 
@@ -35,14 +35,14 @@ head_sampling_rate = 1
 
 # Custom domain. Uncomment after the pmaxone.com zone is on this account
 # and loveyou.pmaxone.com is delegated. See docs/SETUP.md.
-# [[routes]]
-# pattern = "loveyou.pmaxone.com"
-# custom_domain = true
+[[routes]]
+pattern = "loveyou.pmaxone.com"
+custom_domain = true
 
 [[d1_databases]]
 binding = "DB"
 database_name = "loveyou-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "d8e5b9a9-d20b-4fd5-9502-7e63b118e723"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
