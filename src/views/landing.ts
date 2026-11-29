@@ -57,8 +57,8 @@ export function landingPage(opts: {
   <section class="hero">
     <div class="wrap">
       <div class="hero-media">
-        <img class="hero-still" src="/examples/hero-poster.jpg" alt="${esc(t(lang, "hero_video_alt"))}" width="720" height="900">
-        <video class="hero-video" autoplay muted loop playsinline poster="/examples/hero-poster.jpg" preload="metadata" width="720" height="900">
+        <img class="hero-still" src="/examples/hero-poster.jpg" alt="${esc(t(lang, "hero_video_alt"))}" width="1080" height="1080">
+        <video class="hero-video" autoplay muted loop playsinline poster="/examples/hero-poster.jpg" preload="metadata" width="1080" height="1080">
           <source src="/examples/hero.webm" type="video/webm">
           <source src="/examples/hero.mp4" type="video/mp4">
         </video>
@@ -68,12 +68,12 @@ export function landingPage(opts: {
       <p class="lede">${esc(t(lang, "hero_sub"))}</p>
       <div class="ba" aria-label="${esc(t(lang, "ba_from"))} → ${esc(t(lang, "ba_to"))}">
         <figure>
-          <img src="/examples/self-photo.jpg" alt="${esc(t(lang, "ba_from"))}" width="480" height="640">
+          <img src="/examples/self-photo.jpg" alt="${esc(t(lang, "ba_from"))}" width="1024" height="1024">
           <figcaption>${esc(t(lang, "ba_from"))}</figcaption>
         </figure>
         <span class="ba-arrow" aria-hidden="true">→</span>
         <figure>
-          <img src="/examples/self-stickers.png" alt="${esc(t(lang, "ba_to"))}" width="640" height="480">
+          <img class="sheet" src="/examples/self-stickers.png" alt="${esc(t(lang, "ba_to"))}" width="800" height="800">
           <figcaption>${esc(t(lang, "ba_to"))}</figcaption>
         </figure>
       </div>
@@ -253,11 +253,11 @@ function useCase(lang: Lang, title: "ex_self" | "ex_couple" | "ex_pet", line: "e
     <h3>${esc(t(lang, title))}</h3>
     <div class="case-row">
       <figure>
-        <img src="${photo}" alt="${esc(t(lang, "ba_from"))}" width="480" height="640">
+        <img src="${photo}" alt="${esc(t(lang, "ba_from"))}" width="1024" height="1024">
       </figure>
       <span class="case-arrow" aria-hidden="true">→</span>
       <figure>
-        <img src="${stickers}" alt="${esc(t(lang, "ba_to"))}" width="640" height="480">
+        <img class="sheet" src="${stickers}" alt="${esc(t(lang, "ba_to"))}" width="800" height="800">
       </figure>
     </div>
     <p class="case-line">${esc(t(lang, line))}</p>
