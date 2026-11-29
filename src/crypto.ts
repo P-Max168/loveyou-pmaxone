@@ -4,6 +4,17 @@ function bytesToBase64Url(bytes: Uint8Array): string {
   return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
+export async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The OAuth callback must present the same browser token that started the login. */
+export async function oauthBrowserMatches(cookieToken: string | null, storedHash: string): Promise<boolean> {
+  if (!cookieToken || !storedHash) return false;
+  return constantTimeEqual(await sha256Hex(cookieToken), storedHash);
+}
+
 export function randomToken(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);

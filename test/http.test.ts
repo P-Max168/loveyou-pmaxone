@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hmacHex, readSessionId, signSessionId, webhookSigningPayload } from "../src/crypto.ts";
+import { hmacHex, oauthBrowserMatches, readSessionId, sha256Hex, signSessionId, webhookSigningPayload } from "../src/crypto.ts";
+import { allPhotosClaimed } from "../src/db.ts";
 import { publicBase, safeNext } from "../src/http.ts";
 
 describe("public origin", () => {
@@ -43,5 +44,25 @@ describe("signed session cookie", () => {
     expect(sig).toMatch(/^[0-9a-f]{64}$/);
     expect(await hmacHex("hook-secret", payload)).toBe(sig);
     expect(await hmacHex("other", payload)).not.toBe(sig);
+  });
+});
+
+describe("oauth browser binding", () => {
+  it("accepts only the browser token that started the login", async () => {
+    const token = "browser-token";
+    const hash = await sha256Hex(token);
+    expect(await oauthBrowserMatches(token, hash)).toBe(true);
+    expect(await oauthBrowserMatches("other-browser", hash)).toBe(false);
+    expect(await oauthBrowserMatches(null, hash)).toBe(false);
+    expect(await oauthBrowserMatches(token, "")).toBe(false);
+  });
+});
+
+describe("photo claim", () => {
+  it("requires every staged photo update to change one row", () => {
+    expect(allPhotosClaimed([1, 1], 2)).toBe(true);
+    expect(allPhotosClaimed([1, 0], 2)).toBe(false);
+    expect(allPhotosClaimed([2], 1)).toBe(false);
+    expect(allPhotosClaimed([], 0)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { isAdminUser } from "./allowlist.ts";
-import { constantTimeEqual, readSessionId, signSessionId, randomToken } from "./crypto.ts";
+import { constantTimeEqual, oauthBrowserMatches, readSessionId, sha256Hex, signSessionId, randomToken } from "./crypto.ts";
 import {
   consumeOauthState,
   countOpenPhotos,
@@ -23,7 +23,7 @@ import {
   type ApplicationRow,
   type UserRow,
 } from "./db.ts";
-import { cookiePair, isAssetPath, LANG_COOKIE, publicBase, readCookie, safeNext, SESSION_COOKIE, SESSION_SECONDS } from "./http.ts";
+import { cookiePair, isAssetPath, LANG_COOKIE, OAUTH_COOKIE, OAUTH_SECONDS, publicBase, readCookie, safeNext, SESSION_COOKIE, SESSION_SECONDS } from "./http.ts";
 import { isLang, t, type Lang } from "./i18n.ts";
 import { log } from "./log.ts";
 import { signedPhotoPath, photoSignatureOk } from "./media.ts";
@@ -94,7 +94,7 @@ app.use("*", async (c, next) => {
     "x-frame-options": "DENY",
     "permissions-policy": "camera=(), microphone=(), geolocation=()",
     "content-security-policy":
-      "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
+      "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
   };
   for (const [key, value] of Object.entries(headers)) c.header(key, value);
 });
@@ -276,7 +276,8 @@ app.post("/apply", async (c) => {
     contactPhone: phone || null,
     priceBaht: priced.total,
   };
-  await insertApplication(c.env.DB, application, ids);
+  const claimed = await insertApplication(c.env.DB, application, ids);
+  if (!claimed) return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
   log("info", "application_created", { applicationId, userId: auth.user.id, priceBaht: priced.total });
   c.executionCtx.waitUntil(notifyNewApplication(c.env, application, auth.user));
   return c.redirect("/apply?submitted=1", 303);
@@ -542,8 +543,20 @@ async function startOauth(c: Context<AppEnv>, provider: "line" | "google"): Prom
   if (!ready) return c.redirect("/login?error=config", 303);
   const state = randomToken();
   const nonce = randomToken();
+  const browserToken = randomToken();
   const redirectTo = safeNext(c.req.query("next"));
-  await saveOauthState(c.env.DB, { state, provider, nonce, redirectTo });
+  await saveOauthState(c.env.DB, {
+    state,
+    provider,
+    nonce,
+    redirectTo,
+    browserTokenHash: await sha256Hex(browserToken),
+  });
+  c.header(
+    "Set-Cookie",
+    cookiePair(OAUTH_COOKIE, browserToken, { maxAge: OAUTH_SECONDS, secure: isHttps(c.req.url) }),
+    { append: true },
+  );
   const redirectUri = `${publicBase(c.env.PUBLIC_BASE_URL, c.req.url)}/auth/${provider}/callback`;
   const url =
     provider === "line"
@@ -557,7 +570,13 @@ async function finishOauth(c: Context<AppEnv>, provider: "line" | "google"): Pro
   const code = c.req.query("code") ?? "";
   const state = c.req.query("state") ?? "";
   const saved = await consumeOauthState(c.env.DB, state, provider);
-  if (!saved || !code) return c.redirect("/login?error=state", 303);
+  const browserOk = saved ? await oauthBrowserMatches(readCookie(c.req.header("cookie"), OAUTH_COOKIE), saved.browserTokenHash) : false;
+  c.header(
+    "Set-Cookie",
+    cookiePair(OAUTH_COOKIE, "", { maxAge: 0, secure: isHttps(c.req.url) }),
+    { append: true },
+  );
+  if (!saved || !code || !browserOk) return c.redirect("/login?error=state", 303);
   const redirectUri = `${publicBase(c.env.PUBLIC_BASE_URL, c.req.url)}/auth/${provider}/callback`;
   const profile =
     provider === "line"

@@ -34,8 +34,10 @@ export function cookiePair(name: string, value: string, opts: { maxAge: number; 
 }
 
 export const SESSION_COOKIE = "loveyou_session";
+export const OAUTH_COOKIE = "loveyou_oauth";
 export const LANG_COOKIE = "lang";
 export const SESSION_SECONDS = 60 * 60 * 24 * 30;
+export const OAUTH_SECONDS = 10 * 60;
 
 export function isAssetPath(path: string): boolean {
   return (

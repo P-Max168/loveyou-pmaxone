@@ -160,16 +160,23 @@ export async function upsertUser(
 
 export async function saveOauthState(
   db: D1Database,
-  state: { state: string; provider: "line" | "google"; nonce: string; redirectTo: string },
+  state: {
+    state: string;
+    provider: "line" | "google";
+    nonce: string;
+    redirectTo: string;
+    browserTokenHash: string;
+  },
 ): Promise<void> {
   const now = nowIso();
   const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   await db.prepare("DELETE FROM oauth_states WHERE expires_at < ?").bind(now).run();
   await db
     .prepare(
-      "INSERT INTO oauth_states (state, provider, nonce, redirect_to, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      `INSERT INTO oauth_states (state, provider, nonce, redirect_to, browser_token_hash, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(state.state, state.provider, state.nonce, state.redirectTo, expires, now)
+    .bind(state.state, state.provider, state.nonce, state.redirectTo, state.browserTokenHash, expires, now)
     .run();
 }
 
@@ -177,15 +184,28 @@ export async function consumeOauthState(
   db: D1Database,
   state: string,
   provider: "line" | "google",
-): Promise<{ nonce: string; redirectTo: string } | null> {
+): Promise<{ nonce: string; redirectTo: string; browserTokenHash: string } | null> {
   const row = await db
-    .prepare("SELECT nonce, redirect_to, expires_at, provider FROM oauth_states WHERE state = ?")
+    .prepare(
+      "SELECT nonce, redirect_to, browser_token_hash, expires_at, provider FROM oauth_states WHERE state = ?",
+    )
     .bind(state)
-    .first<{ nonce: string; redirect_to: string; expires_at: string; provider: string }>();
+    .first<{
+      nonce: string;
+      redirect_to: string;
+      browser_token_hash: string;
+      expires_at: string;
+      provider: string;
+    }>();
   await db.prepare("DELETE FROM oauth_states WHERE state = ?").bind(state).run();
   if (!row || row.provider !== provider) return null;
   if (new Date(row.expires_at).getTime() <= Date.now()) return null;
-  return { nonce: row.nonce, redirectTo: row.redirect_to };
+  return { nonce: row.nonce, redirectTo: row.redirect_to, browserTokenHash: row.browser_token_hash };
+}
+
+/** Every staged photo must be claimed by this statement. A zero-row update is not success. */
+export function allPhotosClaimed(changes: number[], expected: number): boolean {
+  return expected > 0 && changes.length === expected && changes.every((count) => count === 1);
 }
 
 export type NewApplication = {
@@ -202,7 +222,7 @@ export type NewApplication = {
   priceBaht: number;
 };
 
-export async function insertApplication(db: D1Database, app: NewApplication, photoIds: string[]): Promise<void> {
+export async function insertApplication(db: D1Database, app: NewApplication, photoIds: string[]): Promise<boolean> {
   const now = nowIso();
   const statements: D1PreparedStatement[] = [
     db
@@ -239,7 +259,14 @@ export async function insertApplication(db: D1Database, app: NewApplication, pho
         .bind(app.id, photoId, app.userId),
     );
   }
-  await db.batch(statements);
+  const results = await db.batch(statements);
+  const changes = results.slice(1).map((result) => result.meta.changes ?? 0);
+  if (allPhotosClaimed(changes, photoIds.length)) return true;
+  await db.batch([
+    db.prepare("UPDATE photos SET application_id = NULL WHERE application_id = ? AND user_id = ?").bind(app.id, app.userId),
+    db.prepare("DELETE FROM applications WHERE id = ? AND user_id = ?").bind(app.id, app.userId),
+  ]);
+  return false;
 }
 
 const APP_SELECT = `SELECT

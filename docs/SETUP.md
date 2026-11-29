@@ -38,6 +38,7 @@ loveyou.pmaxone.com 을 Cloudflare Workers로 띄우는 순서입니다. 시크�
 3. 승인된 JavaScript 원본: `https://loveyou.pmaxone.com`
 4. 클라이언트 ID와 시크릿은 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`입니다. scope는 `openid email profile`입니다.
 5. 로그인 화면에서 Google을 고르면 바로 OAuth로 가지 않습니다. “스티커 제작은 LINE 아이디로 로그인하는 게 좋아요” 안내가 먼저 나오고, LINE으로 바꾸거나 Google로 계속할 수 있습니다.
+6. 로그인을 시작한 브라우저에만 `loveyou_oauth` 쿠키가 생깁니다. 콜백은 그 쿠키가 시작 때 저장한 값과 같을 때만 세션을 만듭니다. 다른 사람에게 콜백 주소를 보내도 그 사람 계정으로 로그인되지 않습니다.
 
 첫 관리자는 Google 이메일로 넣는 편이 수월합니다. 그 계정으로 `/admin`에 들어가면 LINE 사용자 ID가 신청 상세에 보이고, 그 값을 `ADMIN_LINE_USER_IDS`에 추가하면 됩니다.
 
