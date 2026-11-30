@@ -3,6 +3,7 @@ name: Deploy
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +25,60 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Sync Worker secrets from GitHub
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LINE_LOGIN_CHANNEL_ID: ${{ secrets.LINE_LOGIN_CHANNEL_ID }}
+          LINE_LOGIN_CHANNEL_SECRET: ${{ secrets.LINE_LOGIN_CHANNEL_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          ADMIN_LINE_USER_IDS: ${{ secrets.ADMIN_LINE_USER_IDS }}
+          PAYMENT_BANK_NAME: ${{ secrets.PAYMENT_BANK_NAME }}
+          PAYMENT_ACCOUNT_NAME: ${{ secrets.PAYMENT_ACCOUNT_NAME }}
+          PAYMENT_ACCOUNT_NUMBER: ${{ secrets.PAYMENT_ACCOUNT_NUMBER }}
+          PAYMENT_PROMPTPAY_ID: ${{ secrets.PAYMENT_PROMPTPAY_ID }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          # Do not enable set -x. Secret values must never appear in logs.
+          NAMES=(
+            LINE_LOGIN_CHANNEL_ID
+            LINE_LOGIN_CHANNEL_SECRET
+            GOOGLE_CLIENT_ID
+            GOOGLE_CLIENT_SECRET
+            ADMIN_EMAILS
+            ADMIN_LINE_USER_IDS
+            PAYMENT_BANK_NAME
+            PAYMENT_ACCOUNT_NAME
+            PAYMENT_ACCOUNT_NUMBER
+            PAYMENT_PROMPTPAY_ID
+            WEBHOOK_URL
+            WEBHOOK_SECRET
+          )
+          set_count=0
+          skip_count=0
+          for name in "${NAMES[@]}"; do
+            val="${!name:-}"
+            if [[ -z "$val" ]]; then
+              echo "Skipping empty secret: $name"
+              skip_count=$((skip_count + 1))
+              continue
+            fi
+            # wrangler secret put on an existing Worker does not run the
+            # [secrets] required deploy check (that runs only on wrangler deploy).
+            if ! printf '%s' "$val" | npx wrangler secret put "$name" --name loveyou-pmaxone; then
+              unset val
+              echo "Failed to set secret: $name" >&2
+              exit 1
+            fi
+            unset val
+            echo "Set secret: $name"
+            set_count=$((set_count + 1))
+          done
+          echo "Sync finished. Set ${set_count} secret(s), skipped ${skip_count} empty name(s)."
       - name: Deploy Worker
         run: npx wrangler deploy
         env:
