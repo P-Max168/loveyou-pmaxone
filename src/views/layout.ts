@@ -81,6 +81,10 @@ export function layout(opts: {
     <div class="wrap footer-inner">
       <p>${esc(t(lang, "footer_blurb"))}</p>
       <a href="${esc(LINE_OA_URL)}" target="_blank" rel="noopener noreferrer">${esc(t(lang, "footer_oa"))} ${esc(LINE_OA_ID)}</a>
+      <nav class="footer-links" aria-label="${esc(t(lang, "footer_legal"))}">
+        <a href="/privacy">${esc(t(lang, "footer_privacy"))}</a>
+        <a href="/terms">${esc(t(lang, "footer_terms"))}</a>
+      </nav>
     </div>
   </footer>
   ${sticky}

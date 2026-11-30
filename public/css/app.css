@@ -283,6 +283,16 @@ table.price thead th { font-size: 0.85rem; }
 
 .site-footer { padding: 28px 0 88px; color: var(--muted); }
 .footer-inner { display: flex; flex-direction: column; gap: 6px; }
+.footer-links, .login-legal { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.footer-links a, .login-legal a { color: inherit; }
+.login-legal { margin-top: 18px; font-size: 0.92rem; color: var(--muted); }
+.legal h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); }
+.legal .lede { margin-bottom: 1.4rem; }
+.legal-block { margin: 0 0 1.4rem; }
+.legal-block h2 { font-size: 1.15rem; letter-spacing: -0.02em; margin-bottom: 0.45rem; }
+.legal-block p { margin: 0 0 0.7rem; line-height: 1.65; overflow-wrap: anywhere; }
+.legal-block p:last-child { margin-bottom: 0; }
+
 .has-sticky { padding-bottom: 8px; }
 .sticky-cta {
   position: fixed;

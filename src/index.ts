@@ -33,6 +33,7 @@ import { DEFAULT_STYLE, isStickerCount, quote } from "./pricing.ts";
 import { isStatus, canTransition, STATUS_KO } from "./status.ts";
 import { storeUserPhoto } from "./store.ts";
 import { landingPage, type PaymentInfo } from "./views/landing.ts";
+import { privacyPage, termsPage } from "./views/legal.ts";
 import { adminDetailPage, adminListPage, applyPage, forbiddenPage, googleNoticePage, loginPage, messagePage } from "./views/pages.ts";
 import { notifyNewApplication } from "./webhook.ts";
 
@@ -131,6 +132,30 @@ app.get("/login", (c) => {
 app.get("/login/google", (c) => {
   return c.html(
     googleNoticePage({
+      lang: c.get("lang"),
+      path: here(c),
+      user: c.get("user"),
+      isAdmin: c.get("isAdmin"),
+      csrf: c.get("session")?.csrf_token ?? null,
+    }),
+  );
+});
+
+app.get("/privacy", (c) => {
+  return c.html(
+    privacyPage({
+      lang: c.get("lang"),
+      path: here(c),
+      user: c.get("user"),
+      isAdmin: c.get("isAdmin"),
+      csrf: c.get("session")?.csrf_token ?? null,
+    }),
+  );
+});
+
+app.get("/terms", (c) => {
+  return c.html(
+    termsPage({
       lang: c.get("lang"),
       path: here(c),
       user: c.get("user"),

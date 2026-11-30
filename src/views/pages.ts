@@ -54,6 +54,10 @@ export function loginPage(opts: {
       <a class="btn btn-line" href="/auth/line/start?next=/apply">${esc(t(lang, "login_line"))}<small>${esc(t(lang, "login_reco"))}</small></a>
       <a class="btn btn-google" href="/login/google">${esc(t(lang, "login_google"))}</a>
     </div>
+    <p class="login-legal">
+      <a href="/privacy">${esc(t(lang, "footer_privacy"))}</a>
+      <a href="/terms">${esc(t(lang, "footer_terms"))}</a>
+    </p>
   </div></section>`;
   return shell({ ...opts, title: t(lang, "login_title"), body });
 }
