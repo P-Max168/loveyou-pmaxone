@@ -30,6 +30,7 @@ export const DEFAULT_STYLE = "PMax Lab에 맡김";
 
 export const LINE_OA_URL = "https://line.me/R/ti/p/@499ojibh";
 export const LINE_OA_ID = "@499ojibh";
+export const CONTACT_EMAIL = "mgisgood2929@gmail.com";
 
 export function isStickerCount(value: number): value is StickerCount {
   return (STICKER_COUNTS as readonly number[]).includes(value);
