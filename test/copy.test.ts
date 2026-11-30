@@ -23,6 +23,9 @@ describe("default language and landing promise", () => {
     expect(hero).toContain("autoplay");
     expect(hero).toContain("muted");
     expect(hero).toContain("playsinline");
+    expect(hero).toContain('class="hero-sound"');
+    expect(hero).toContain("เปิดเสียง");
+    expect(hero).toMatch(/autoplay[^>]*muted|muted[^>]*autoplay/);
     expect(hero).toContain('class="hero-still"');
     expect(hero).toContain("/examples/self-photo.jpg");
     expect(hero).toContain("/examples/self-stickers.png");

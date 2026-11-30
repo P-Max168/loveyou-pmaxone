@@ -1,16 +1,47 @@
 (function () {
   const video = document.querySelector(".hero-video");
+  const soundBtn = document.querySelector(".hero-sound");
   if (video) {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let soundOn = false;
+    let firstUnmute = true;
+    const onLabel = soundBtn ? soundBtn.getAttribute("data-label-on") || soundBtn.textContent : "";
+    const offLabel = soundBtn ? soundBtn.getAttribute("data-label-off") || "🔇" : "";
+    const paintSound = () => {
+      if (!soundBtn) return;
+      const label = soundOn ? offLabel : onLabel;
+      soundBtn.textContent = label;
+      soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false");
+      soundBtn.setAttribute("aria-label", label);
+    };
     const sync = () => {
       if (reduce.matches) {
         video.pause();
         return;
       }
-      video.muted = true;
+      if (!soundOn) video.muted = true;
       const pending = video.play();
       if (pending && pending.catch) pending.catch(() => {});
     };
+    if (soundBtn) {
+      soundBtn.addEventListener("click", () => {
+        if (reduce.matches) return;
+        if (!soundOn) {
+          video.muted = false;
+          if (firstUnmute) {
+            video.currentTime = 0;
+            firstUnmute = false;
+          }
+          soundOn = true;
+          const pending = video.play();
+          if (pending && pending.catch) pending.catch(() => {});
+        } else {
+          video.muted = true;
+          soundOn = false;
+        }
+        paintSound();
+      });
+    }
     sync();
     if (reduce.addEventListener) reduce.addEventListener("change", sync);
   }

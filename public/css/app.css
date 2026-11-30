@@ -139,6 +139,26 @@ p { margin: 0 0 0.8rem; }
 }
 .sticky-cta.is-hidden { display: none; }
 .hero-still { display: none; }
+.hero-sound {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 2;
+  border: 0;
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 10px 14px;
+  background: rgba(20, 10, 8, 0.78);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(8px);
+}
+.hero-sound:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .ba, .case-row {
   display: grid;
   grid-template-columns: 92px 28px 1fr;
@@ -367,4 +387,5 @@ code { font-size: 0.85rem; overflow-wrap: anywhere; }
   html { scroll-behavior: auto; }
   .hero-video { display: none; }
   .hero-still { display: block; }
+  .hero-sound { display: none; }
 }
