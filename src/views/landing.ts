@@ -62,6 +62,7 @@ export function landingPage(opts: {
           <source src="/examples/hero.webm" type="video/webm">
           <source src="/examples/hero.mp4" type="video/mp4">
         </video>
+        <button type="button" class="hero-sound" data-label-on="${esc(t(lang, "hero_sound_on"))}" data-label-off="${esc(t(lang, "hero_sound_off"))}" aria-pressed="false" aria-label="${esc(t(lang, "hero_sound_on"))}">${esc(t(lang, "hero_sound_on"))}</button>
       </div>
       <p class="kicker">${esc(t(lang, "hero_kicker"))}</p>
       <h1>${t(lang, "hero_title").split("\n").map((line) => `<span class="hero-line">${esc(line)}</span>`).join("")}</h1>
