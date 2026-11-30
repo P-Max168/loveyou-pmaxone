@@ -44,7 +44,7 @@ loveyou.pmaxone.com 을 Cloudflare Workers로 띄우는 순서입니다. 시크�
 
 ## 4. Worker 시크릿
 
-프로젝트 루트에서 이름만 지정해 넣습니다. 터미널에 값을 붙인 채로 명령을 남기지 말고, `wrangler secret put`의 입력 프롬프트나 CI 시크릿을 사용합니다.
+프로젝트 루트에서 이름만 지정해 넣습니다. 터미널에 값을 붙인 채로 명령을 남기지 말고, `wrangler secret put`의 입력 프롬프트나 GitHub Actions 시크릿을 사용합니다. GitHub 시크릿으로 넣고 Deploy 워크플로가 Worker에 복사하게 하는 방법은 5절을 보세요.
 
 필수:
 
@@ -76,14 +76,41 @@ loveyou.pmaxone.com 을 Cloudflare Workers로 띄우는 순서입니다. 시크�
 
 ## 5. GitHub Actions 시크릿
 
-저장소 Settings → Secrets and variables → Actions:
+저장소 Settings → Secrets and variables → Actions에 넣거나, 같은 이름으로 명령으로 넣습니다. 값은 프롬프트나 표준 입력으로만 전달하고, 채팅이나 명령 줄에 붙이지 않습니다.
+
+```bash
+gh secret set NAME -R P-Max168/loveyou-pmaxone
+```
+
+배포에 쓰는 Cloudflare 자격 증명입니다. 이미 등록되어 있으면 다시 넣지 않습니다.
 
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
 
-API 토큰 권한은 이 Worker를 배포하고 D1 마이그레이션을 적용할 수 있는 범위면 됩니다. Workers Scripts 편집, D1 편집, 계정 읽기 정도가 필요합니다. 토큰 값은 채팅이나 코드에 붙이지 않습니다.
+API 토큰 권한은 이 Worker를 배포하고 D1 마이그레이션을 적용할 수 있는 범위면 됩니다. Workers Scripts 편집, D1 편집, 계정 읽기, Workers Secrets 편집 정도가 필요합니다. 토큰 값은 채팅이나 코드에 붙이지 않습니다.
 
-`main`에 푸시되면 `.github/workflows/deploy.yml`이 테스트를 돌리고, 원격 D1 마이그레이션을 적용한 다음 `wrangler deploy`를 실행합니다. pull request는 `.github/workflows/ci.yml`이 테스트와 타입체크만 합니다.
+Worker로 넘길 시크릿도 같은 저장소 시크릿으로 넣을 수 있습니다. Deploy 워크플로가 `wrangler deploy` 직전에, 값이 비어 있지 않은 이름만 Worker `loveyou-pmaxone`에 `npx wrangler secret put NAME --name loveyou-pmaxone`으로 복사합니다. 빈 값은 건너뜁니다. 값은 로그에 출력하지 않습니다. `SESSION_SECRET`은 이 동기화 목록에 없습니다. Worker에 이미 있는 값을 유지합니다. 바꾸려면 대시보드나 `wrangler secret put`을 직접 쓰세요.
+
+- `LINE_LOGIN_CHANNEL_ID`
+- `LINE_LOGIN_CHANNEL_SECRET`
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `ADMIN_EMAILS`
+- `ADMIN_LINE_USER_IDS`
+- `PAYMENT_BANK_NAME`
+- `PAYMENT_ACCOUNT_NAME`
+- `PAYMENT_ACCOUNT_NUMBER`
+- `PAYMENT_PROMPTPAY_ID`
+- `WEBHOOK_URL`
+- `WEBHOOK_SECRET`
+
+시크릿을 넣은 뒤에는 `main`에 푸시하거나, 수동으로 Deploy를 실행합니다.
+
+```bash
+gh workflow run deploy.yml -R P-Max168/loveyou-pmaxone
+```
+
+`main`에 푸시되거나 `workflow_dispatch`로 실행되면 `.github/workflows/deploy.yml`이 테스트를 돌리고, 원격 D1 마이그레이션을 적용하고, 위 GitHub 시크릿을 Worker에 동기화한 다음 `wrangler deploy`를 실행합니다. `[secrets] required`에 있는 값이 Worker에 아직 없으면 이 마지막 단계에서 실패합니다. 검사를 우회하지 않습니다. pull request는 `.github/workflows/ci.yml`이 테스트와 타입체크만 합니다.
 
 `database_id`를 실제 값으로 바꾸기 전에는 원격 마이그레이션이 실패합니다. 그게 정상입니다.
 
