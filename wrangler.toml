@@ -50,8 +50,9 @@ binding = "PHOTOS"
 bucket_name = "loveyou-photos"
 
 # Optional, and intentionally not in `required`:
-# LINE_NOTIFY_CHANNEL_ACCESS_TOKEN, LINE_NOTIFY_CHANNEL_SECRET,
-# ADMIN_NOTIFY_LINE_USER_IDS, WEBHOOK_URL, WEBHOOK_SECRET.
+# LINE_NOTIFY_CHANNEL_ID, LINE_NOTIFY_CHANNEL_SECRET,
+# LINE_NOTIFY_CHANNEL_ACCESS_TOKEN, ADMIN_NOTIFY_LINE_USER_IDS,
+# WEBHOOK_URL, WEBHOOK_SECRET.
 # A missing notify secret skips the LINE push. Do not promote these names
 # into the required list. See docs/SETUP.md.
 [secrets]

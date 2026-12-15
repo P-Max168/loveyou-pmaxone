@@ -44,6 +44,7 @@ jobs:
           # Optional LINE order push. Empty GitHub secrets are skipped below.
           # These names are not in wrangler.toml [secrets] required.
           LINE_NOTIFY_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_NOTIFY_CHANNEL_ACCESS_TOKEN }}
+          LINE_NOTIFY_CHANNEL_ID: ${{ secrets.LINE_NOTIFY_CHANNEL_ID }}
           LINE_NOTIFY_CHANNEL_SECRET: ${{ secrets.LINE_NOTIFY_CHANNEL_SECRET }}
           ADMIN_NOTIFY_LINE_USER_IDS: ${{ secrets.ADMIN_NOTIFY_LINE_USER_IDS }}
         run: |
@@ -63,6 +64,7 @@ jobs:
             WEBHOOK_URL
             WEBHOOK_SECRET
             LINE_NOTIFY_CHANNEL_ACCESS_TOKEN
+            LINE_NOTIFY_CHANNEL_ID
             LINE_NOTIFY_CHANNEL_SECRET
             ADMIN_NOTIFY_LINE_USER_IDS
           )

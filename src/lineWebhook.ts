@@ -34,8 +34,8 @@ export function readLineWebhookSources(payload: unknown): LineWebhookSource[] {
 }
 
 /**
- * Official-account webhook. Logs the Messaging API userId from follow and
- * message events so the owner can copy it into ADMIN_NOTIFY_LINE_USER_IDS.
+ * Optional receiver if a LINE channel posts here. @499ojibh's webhook URL
+ * belongs to pmaxlab-oa-translator and must not be moved to this path.
  * Unsigned requests are rejected. The message text is never logged.
  */
 export async function handleLineWebhook(request: Request, env: Env): Promise<Response> {
