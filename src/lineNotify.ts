@@ -1,0 +1,207 @@
+import type { NewApplication, UserRow } from "./db.ts";
+import { log } from "./log.ts";
+
+/** Messaging API push. One recipient per request. */
+export const LINE_PUSH_ENDPOINT = "https://api.line.me/v2/bot/message/push";
+
+/**
+ * LINE user IDs are `U` plus 32 hex characters.
+ * https://developers.line.biz/en/docs/messaging-api/getting-user-ids/
+ */
+export const LINE_USER_ID = /^U[0-9a-f]{32}$/i;
+
+const MAX_RECIPIENTS = 20;
+const MAX_TEXT = 5000;
+
+/** Asia/Bangkok is UTC+7 all year. Fixed offset keeps the stamp stable in Workers and tests. */
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export type ParsedLineUserIds = {
+  valid: string[];
+  invalid: number;
+  dropped: number;
+};
+
+export function parseLineUserIds(raw: string | undefined): ParsedLineUserIds {
+  const seen = new Set<string>();
+  const all: string[] = [];
+  let invalid = 0;
+  for (const part of (raw ?? "").split(",")) {
+    const id = part.trim();
+    if (!id) continue;
+    if (!LINE_USER_ID.test(id)) {
+      invalid += 1;
+      continue;
+    }
+    const key = id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    all.push(id);
+  }
+  return {
+    valid: all.slice(0, MAX_RECIPIENTS),
+    invalid,
+    dropped: Math.max(0, all.length - MAX_RECIPIENTS),
+  };
+}
+
+export function formatBangkok(date: Date): string {
+  const shifted = new Date(date.getTime() + BANGKOK_OFFSET_MS);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const stamp = [
+    `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`,
+    `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}`,
+  ].join(" ");
+  return `${stamp} (Asia/Bangkok)`;
+}
+
+export function adminOrderUrl(base: string | undefined, id: string): string {
+  const root = (base ?? "").trim().replace(/\/$/, "") || "https://loveyou.pmaxone.com";
+  return `${root}/admin/applications/${encodeURIComponent(id)}`;
+}
+
+function oneLine(value: string, max: number): string {
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  if (cleaned.length <= max) return cleaned;
+  return `${cleaned.slice(0, max - 1)}…`;
+}
+
+function contactLine(app: NewApplication): string | null {
+  const bits: string[] = [];
+  if (app.contactLineId) bits.push(`LINE ${oneLine(app.contactLineId, 80)}`);
+  if (app.contactPhone) bits.push(`전화 ${oneLine(app.contactPhone, 80)}`);
+  return bits.length ? `연락: ${bits.join(" · ")}` : null;
+}
+
+export function buildOrderNotice(input: {
+  app: NewApplication;
+  user: UserRow;
+  submittedAt: Date;
+  adminBaseUrl: string | undefined;
+}): string {
+  const name = oneLine(input.user.display_name ?? "", 80) || "이름 없음";
+  const via = input.user.provider === "line" ? "LINE 표시 이름" : "Google 표시 이름";
+  const character = input.app.characterType === "pet" ? "반려동물" : "사람";
+  const motion = input.app.animated ? "움직이는 스티커" : "정지 스티커";
+  const langs =
+    input.app.extraCaptionLanguages > 0
+      ? `추가 자막 언어 ${input.app.extraCaptionLanguages}개`
+      : "추가 자막 없음";
+  const style = oneLine(input.app.stylePreference, 120) || "스타일 없음";
+  const contact = contactLine(input.app);
+  const lines = [
+    "[LoveYou] 새 주문이 접수되었습니다.",
+    "",
+    `주문 ID: ${oneLine(input.app.id, 80)}`,
+    `고객: ${name} (${via})`,
+    `패키지: 스티커 ${input.app.stickerCount}장 / ${input.app.priceBaht}바트`,
+    `옵션: ${character} · ${motion} · ${langs} · ${style}`,
+  ];
+  if (contact) lines.push(contact);
+  lines.push(`접수 시각: ${formatBangkok(input.submittedAt)}`);
+  lines.push(`관리 페이지: ${adminOrderUrl(input.adminBaseUrl, input.app.id)}`);
+  const text = lines.join("\n");
+  return text.length <= MAX_TEXT ? text : `${text.slice(0, MAX_TEXT - 1)}…`;
+}
+
+function redact(value: string, secret: string): string {
+  if (!secret) return value;
+  return value.split(secret).join("(hidden)");
+}
+
+async function lineErrorDetail(response: Response, token: string): Promise<string> {
+  try {
+    const raw = (await response.text()).slice(0, 300);
+    try {
+      const parsed = JSON.parse(raw) as { message?: unknown };
+      if (typeof parsed.message === "string") return redact(parsed.message.slice(0, 200), token);
+    } catch {
+      // LINE sometimes returns a plain sentence.
+    }
+    return redact(raw.slice(0, 200), token);
+  } catch {
+    return "";
+  }
+}
+
+async function pushOne(token: string, to: string, text: string, applicationId: string): Promise<void> {
+  try {
+    const response = await fetch(LINE_PUSH_ENDPOINT, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        to,
+        messages: [{ type: "text", text }],
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      const detail = await lineErrorDetail(response, token);
+      log("error", "line_notify_rejected", { status: response.status, applicationId, to, detail });
+      return;
+    }
+    await response.body?.cancel();
+    log("info", "line_notify_sent", { applicationId, to });
+  } catch (error) {
+    log("error", "line_notify_failed", {
+      applicationId,
+      to,
+      name: error instanceof Error ? error.name : "Error",
+    });
+  }
+}
+
+/**
+ * Push a Korean order notice to each admin LINE user id.
+ * Never throws. Does not read ADMIN_LINE_USER_IDS: that list is the LINE Login
+ * id, which matches this official account only when both channels share a provider.
+ */
+export async function pushLineOrderNotice(
+  env: Env,
+  app: NewApplication,
+  user: UserRow,
+  now: Date = new Date(),
+): Promise<void> {
+  try {
+    const token = env.LINE_NOTIFY_CHANNEL_ACCESS_TOKEN?.trim() ?? "";
+    const parsed = parseLineUserIds(env.ADMIN_NOTIFY_LINE_USER_IDS);
+    if (!token && parsed.valid.length === 0 && parsed.invalid === 0) {
+      log("warn", "line_notify_skipped", { reason: "unset", applicationId: app.id });
+      return;
+    }
+    if (!token || parsed.valid.length === 0) {
+      log("warn", "line_notify_skipped", {
+        reason: "incomplete",
+        hasToken: Boolean(token),
+        recipientCount: parsed.valid.length,
+        invalidCount: parsed.invalid,
+        applicationId: app.id,
+      });
+      return;
+    }
+    if (parsed.invalid > 0 || parsed.dropped > 0) {
+      log("warn", "line_notify_recipients_trimmed", {
+        applicationId: app.id,
+        invalidCount: parsed.invalid,
+        dropped: parsed.dropped,
+      });
+    }
+    const text = buildOrderNotice({
+      app,
+      user,
+      submittedAt: now,
+      adminBaseUrl: env.PUBLIC_BASE_URL,
+    });
+    for (const to of parsed.valid) {
+      await pushOne(token, to, text, app.id);
+    }
+  } catch (error) {
+    log("error", "line_notify_failed", {
+      applicationId: app.id,
+      name: error instanceof Error ? error.name : "Error",
+    });
+  }
+}

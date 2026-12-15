@@ -63,6 +63,23 @@ export async function hmacHex(secret: string, message: string): Promise<string> 
   return [...new Uint8Array(sig)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (const byte of bytes) bin += String.fromCharCode(byte);
+  return btoa(bin);
+}
+
+/** Standard base64 HMAC-SHA256. LINE webhook signatures use this, not the hex form. */
+export async function hmacBase64(secret: string, message: string): Promise<string> {
+  return hmacBase64Bytes(secret, new TextEncoder().encode(message));
+}
+
+export async function hmacBase64Bytes(secret: string, data: BufferSource): Promise<string> {
+  const key = await hmacKey(secret, "sign");
+  const sig = await crypto.subtle.sign("HMAC", key, data);
+  return bytesToBase64(new Uint8Array(sig));
+}
+
 /** Compare two strings without leaking which one matched via === short-circuit. */
 export async function constantTimeEqual(a: string, b: string): Promise<boolean> {
   const enc = new TextEncoder();
