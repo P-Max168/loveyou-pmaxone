@@ -80,6 +80,13 @@ export async function hmacBase64Bytes(secret: string, data: BufferSource): Promi
   return bytesToBase64(new Uint8Array(sig));
 }
 
+/** LINE's x-line-signature is standard base64 HMAC-SHA256 over the raw body. */
+export async function lineSignatureMatches(secret: string, body: Uint8Array, presented: string): Promise<boolean> {
+  if (!secret || !presented) return false;
+  const expected = await hmacBase64Bytes(secret, body);
+  return constantTimeEqual(presented.trim(), expected);
+}
+
 /** Compare two strings without leaking which one matched via === short-circuit. */
 export async function constantTimeEqual(a: string, b: string): Promise<boolean> {
   const enc = new TextEncoder();

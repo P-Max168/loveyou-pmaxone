@@ -77,6 +77,12 @@ loveyou.pmaxone.com 을 Cloudflare Workers로 띄우는 순서입니다. 시크�
 
 이 이름들은 새 주문을 관리자 LINE으로 알릴 때 씁니다. **선택**입니다. 비어 있으면 알림만 건너뛰고 경고 로그만 남깁니다. 신청 저장은 실패하지 않습니다. `wrangler.toml`의 `[secrets] required`에 넣지 않습니다. 배포 필수 검사는 그대로입니다. 넣는 방법과 수신 userId를 찾는 방법은 10절입니다.
 
+- `BOT_WAKE_URL` (https만. 소유자 비서 봇)
+- `BOT_WAKE_SECRET`
+- `BOT_API_KEY`
+
+주문 비서 봇용입니다. **선택**입니다. `[secrets] required`에 넣지 않습니다. 깨우기 URL과 시크릿이 둘 다 있을 때만 새 주문과 고객 LINE 이벤트를 그 주소로 POST합니다. `BOT_API_KEY`가 없으면 `/bot/*`는 404입니다. 엔드포인트와 번역 Worker가 전달해야 하는 원본 본문은 11절과 [docs/BOT_API.md](BOT_API.md)입니다.
+
 로컬은 `.dev.vars.example`을 `.dev.vars`로 복사해 채웁니다. `.dev.vars`는 git에 올리지 않습니다.
 
 `PUBLIC_BASE_URL`은 시크릿이 아니라 `wrangler.toml`의 `[vars]`입니다. 값 `https://loveyou.pmaxone.com`. 공개 호스트에서 OAuth redirect URI를 이 주소로 맞춥니다. `localhost`와 `127.0.0.1`은 요청의 origin을 그대로 씁니다.
@@ -114,6 +120,9 @@ Worker로 넘길 시크릿도 같은 저장소 시크릿으로 넣을 수 있습
 - `LINE_NOTIFY_CHANNEL_SECRET` (선택. 비어 있으면 건너뜀)
 - `LINE_NOTIFY_CHANNEL_ACCESS_TOKEN` (선택. 비어 있으면 건너뜀)
 - `ADMIN_NOTIFY_LINE_USER_IDS` (선택. 비어 있으면 건너뜀)
+- `BOT_WAKE_URL` (선택. 비어 있으면 건너뜀)
+- `BOT_WAKE_SECRET` (선택. 비어 있으면 건너뜀)
+- `BOT_API_KEY` (선택. 비어 있으면 건너뜀)
 
 LINE 알림 시크릿은 동기화 목록에만 있습니다. GitHub 시크릿이 비어 있으면 Worker에 넣지 않고 넘어갑니다. `[secrets] required`에는 없어서, 이 값이 없어도 `wrangler deploy`의 필수 시크릿 검사는 이 이름 때문에 실패하지 않습니다. `ADMIN_EMAILS`와 `ADMIN_LINE_USER_IDS`는 여전히 필수입니다.
 
@@ -231,3 +240,23 @@ LINE_NOTIFY_CHANNEL_ID=... LINE_NOTIFY_CHANNEL_SECRET=... ADMIN_NOTIFY_LINE_USER
 기본은 드라이런입니다. LINE으로 보내지 않고 테스트 문구와 수신 ID만 출력합니다. 토큰과 시크릿은 출력하지 않습니다. 환경 변수로만 넣고, 명령 인자로 붙이지 않습니다.
 
 실제로 한 통을 보내려면 같은 명령에 `--send`를 붙입니다. 그때 stateless 토큰을 하나 발급해서 보냅니다. 주문은 만들어지지 않고, long-lived 토큰도 다시 발급하지 않습니다. 휴대폰에 `[LoveYou] LINE 알림 테스트`가 오면 수신 ID와 채널 시크릿이 맞은 것입니다.
+
+관리자로 `/admin`에 들어가면 **테스트 알림** 버튼이 있습니다. 주문을 만들지 않고 `[LoveYou] 테스트` 메시지를 `ADMIN_NOTIFY_LINE_USER_IDS`로 한 번 보냅니다. 본문에 주문이 아니라고 적혀 있습니다. 화면에는 LINE API 상태 코드가 나옵니다. 같은 동작은 `POST /bot/notify-test`입니다. 토큰은 주문 알림과 같이 stateless 발급을 씁니다.
+
+## 11. 주문 비서 봇
+
+소유자의 외부 비서가 새 주문과 @499ojibh 1:1 상담을 처리합니다. 채널 웹훅 URL은 그대로 `pmaxlab-oa-translator`에 둡니다. loveyou로 옮기지 않습니다. 번역 Worker가 받은 원본을 여기로 넘깁니다.
+
+전달 계약 (fire-and-forget):
+
+- `POST https://loveyou.pmaxone.com/line/oa-events`
+- 본문은 LINE이 보낸 **원본 바이트 그대로**. JSON을 파싱해서 다시 직렬화하지 않습니다. 다시 만들면 `x-line-signature`가 어긋납니다.
+- 헤더 `x-line-signature`는 LINE이 보낸 값을 그대로 복사합니다. loveyou가 `LINE_NOTIFY_CHANNEL_SECRET`으로 검증합니다. 서명이 다르면 401입니다.
+- 응답을 기다리지 않습니다. 실패해도 LINE 쪽 웹훅을 재시도할 필요는 없습니다. 그룹 이벤트는 여기서 무시합니다.
+
+시크릿은 선택입니다. 배포 필수 목록에 없습니다.
+
+- `BOT_WAKE_URL`, `BOT_WAKE_SECRET`: 둘 다 있으면 새 주문과 고객 메시지를 `Authorization: Bearer`로 POST합니다. 하나만 있으면 로그만 남기고 고객 흐름은 그대로입니다. 사진이 연속으로 오면 사용자당 약 20초에 한 번만 깨웁니다.
+- `BOT_API_KEY`: `/bot/*` 조회와 발송. 비어 있으면 그 경로는 404입니다.
+
+신청 직후 고객 화면의 `LINE으로 상담 시작` 버튼은 `https://line.me/R/oaMessage/@499ojibh/?` 뒤에 주문 코드가 들어 있는 메시지를 붙입니다. 그 코드를 보내면 공식 계정 userId와 주문이 연결됩니다. LINE Login `sub`와 공식 계정 userId가 같으면 코드 없이도 연결합니다. 자세한 요청 예는 [docs/BOT_API.md](BOT_API.md)입니다.

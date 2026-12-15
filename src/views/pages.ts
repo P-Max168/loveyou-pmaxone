@@ -11,6 +11,7 @@ import {
 import { ANIMATED_ADDON, BASE_PRICE, DEFAULT_STYLE, EXTRA_LANGUAGE_BAHT, MAX_EXTRA_LANGUAGES, STICKER_COUNTS } from "../pricing.ts";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS, PERSON_MIN, PERSON_RECOMMENDED, PET_MIN } from "../photos.ts";
 import { STATUS_KO, nextStatuses, type Status } from "../status.ts";
+import { lineConsultUrl } from "../orderCode.ts";
 import { esc, layout } from "./layout.ts";
 
 function shell(opts: {
@@ -107,6 +108,27 @@ function bannerFor(lang: Lang, code: string | null, character: string | null): s
   return `<p id="form-error" class="banner ${kind}" role="status">${esc(text)}</p>`;
 }
 
+function consultHref(lang: Lang, code: string | null | undefined): string {
+  if (!code) return "";
+  return lineConsultUrl(t(lang, "consult_message", { code }));
+}
+
+function consultCard(lang: Lang, code: string | null | undefined): string {
+  const href = consultHref(lang, code);
+  if (!href || !code) return "";
+  return `<div class="consult-card">
+    <p>${esc(t(lang, "consult_hint"))}</p>
+    <p class="consult-code"><code>${esc(code)}</code></p>
+    <a class="btn btn-line btn-block" href="${esc(href)}">${esc(t(lang, "consult_line"))}</a>
+  </div>`;
+}
+
+function consultLink(lang: Lang, code: string | null | undefined): string {
+  const href = consultHref(lang, code);
+  if (!href) return "";
+  return `<a class="btn btn-line consult-link" href="${esc(href)}">${esc(t(lang, "consult_line"))}</a>`;
+}
+
 function isErrorKey(code: string): code is Key {
   return [
     "err_auth",
@@ -157,6 +179,7 @@ export function applyPage(opts: {
           (app) => `<li class="app-card">
             <div class="app-top">${statusBadge(lang, app.status)}<time>${esc(formatWhen(lang, app.created_at))}</time></div>
             <p>${esc(app.character_type === "pet" ? t(lang, "apply_pet") : t(lang, "apply_person"))} · ${esc(formatCount(lang, app.sticker_count))} · ${esc(formatBaht(lang, app.price_baht))}</p>
+            ${consultLink(lang, app.public_code)}
           </li>`,
         )
         .join("")}</ul>`
@@ -168,6 +191,7 @@ export function applyPage(opts: {
     <p class="note">${esc(t(lang, "account_id"))}: <code>${esc(user.provider_user_id)}</code></p>
     <p>${esc(t(lang, "apply_lead"))}</p>
     ${bannerFor(lang, opts.notice, opts.character)}
+    ${opts.notice === "submitted" ? consultCard(lang, opts.applications[0]?.public_code) : ""}
     <form id="apply-form" class="card form js-price" method="post" action="/apply" enctype="multipart/form-data">
       <input type="hidden" name="csrf" value="${esc(opts.csrf)}">
       <fieldset>
@@ -250,6 +274,21 @@ export function applyPage(opts: {
   return shell({ ...opts, title: t(lang, "apply_title"), body });
 }
 
+const NOTIFY_LINE = /^(unset|token|recipients|[0-9]{1,3}(,[0-9]{1,3})*)$/;
+
+function notifyBanner(lang: Lang, notice: string | null, line: string | null): string {
+  if (notice === "notify_csrf") return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_csrf"))}</p>`;
+  if (notice !== "notify") return "";
+  const value = line && NOTIFY_LINE.test(line) ? line : "";
+  if (value === "unset") return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_unset"))}</p>`;
+  if (value === "token") return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_token"))}</p>`;
+  if (value === "recipients" || !value) return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_recipients"))}</p>`;
+  const ok = value.split(",").every((status) => status === "200");
+  const key = ok ? "admin_notify_ok" : "admin_notify_bad";
+  const kind = ok ? "banner-ok" : "banner-bad";
+  return `<p class="banner ${kind}">${esc(t(lang, key, { status: value }))}</p>`;
+}
+
 function check(name: string, label: string): string {
   return `<label class="check"><input type="checkbox" name="${name}" value="1"><span>${esc(label)}</span></label>`;
 }
@@ -269,6 +308,7 @@ export function adminListPage(opts: {
   rows: ApplicationRow[];
   filters: { status: string; characterType: string; q: string };
   notice: string | null;
+  notifyLine?: string | null;
 }): string {
   const { lang } = opts;
   const statusOptions = ["", ...Object.keys(STATUS_KO)]
@@ -306,12 +346,17 @@ export function adminListPage(opts: {
     <h1>${esc(t(lang, "admin_title"))}</h1>
     <p class="note">${esc(t(lang, "admin_lead"))}</p>
     ${saved}
+    ${notifyBanner(lang, opts.notice, opts.notifyLine ?? null)}
     <form class="filters card" method="get" action="/admin">
       <label class="field">${esc(t(lang, "admin_search"))}<input type="search" name="q" value="${esc(opts.filters.q)}" placeholder="${esc(t(lang, "admin_search_ph"))}"></label>
       <label class="field">${esc(t(lang, "admin_status"))}<select name="status">${statusOptions}</select></label>
       <label class="field">${esc(t(lang, "admin_type"))}<select name="type">${typeOptions}</select></label>
       <button class="btn btn-primary" type="submit">${esc(t(lang, "admin_filter"))}</button>
       <a class="btn btn-ghost" href="${esc(exportUrl)}">${esc(t(lang, "admin_export"))}</a>
+    </form>
+    <form class="notify-test" method="post" action="/admin/notify-test">
+      <input type="hidden" name="csrf" value="${esc(opts.csrf)}">
+      <button class="btn btn-ghost" type="submit">${esc(t(lang, "admin_notify_test"))}</button>
     </form>
     ${cards}
   </div></section>`;

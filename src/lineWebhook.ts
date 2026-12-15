@@ -1,4 +1,4 @@
-import { constantTimeEqual, hmacBase64Bytes } from "./crypto.ts";
+import { lineSignatureMatches } from "./crypto.ts";
 import { LINE_USER_ID } from "./lineNotify.ts";
 import { log } from "./log.ts";
 
@@ -65,9 +65,8 @@ async function receiveLineWebhook(request: Request, env: Env): Promise<Response>
     log("warn", "line_webhook_too_large", { bytes: bytes.byteLength });
     return new Response(null, { status: 413 });
   }
-  const signature = (request.headers.get("x-line-signature") ?? "").trim();
-  const expected = await hmacBase64Bytes(secret, bytes);
-  if (!(await constantTimeEqual(signature, expected))) {
+  const signatureOk = await lineSignatureMatches(secret, bytes, request.headers.get("x-line-signature") ?? "");
+  if (!signatureOk) {
     log("warn", "line_webhook_bad_signature", {});
     return new Response(null, { status: 401 });
   }

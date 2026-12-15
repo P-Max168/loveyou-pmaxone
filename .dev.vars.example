@@ -31,3 +31,10 @@ LINE_NOTIFY_CHANNEL_ID=
 LINE_NOTIFY_CHANNEL_SECRET=
 LINE_NOTIFY_CHANNEL_ACCESS_TOKEN=
 ADMIN_NOTIFY_LINE_USER_IDS=
+
+# Optional assistant. Not part of the deploy required-secrets check.
+# Both wake values are required or the wake is skipped. BOT_API_KEY empty hides /bot/*.
+# See docs/BOT_API.md and docs/SETUP.md.
+BOT_WAKE_URL=
+BOT_WAKE_SECRET=
+BOT_API_KEY=

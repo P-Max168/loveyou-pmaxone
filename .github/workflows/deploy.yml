@@ -47,6 +47,10 @@ jobs:
           LINE_NOTIFY_CHANNEL_ID: ${{ secrets.LINE_NOTIFY_CHANNEL_ID }}
           LINE_NOTIFY_CHANNEL_SECRET: ${{ secrets.LINE_NOTIFY_CHANNEL_SECRET }}
           ADMIN_NOTIFY_LINE_USER_IDS: ${{ secrets.ADMIN_NOTIFY_LINE_USER_IDS }}
+          # Optional assistant. Empty GitHub secrets are skipped. Not in [secrets] required.
+          BOT_WAKE_URL: ${{ secrets.BOT_WAKE_URL }}
+          BOT_WAKE_SECRET: ${{ secrets.BOT_WAKE_SECRET }}
+          BOT_API_KEY: ${{ secrets.BOT_API_KEY }}
         run: |
           set -euo pipefail
           # Do not enable set -x. Secret values must never appear in logs.
@@ -67,6 +71,9 @@ jobs:
             LINE_NOTIFY_CHANNEL_ID
             LINE_NOTIFY_CHANNEL_SECRET
             ADMIN_NOTIFY_LINE_USER_IDS
+            BOT_WAKE_URL
+            BOT_WAKE_SECRET
+            BOT_API_KEY
           )
           set_count=0
           skip_count=0

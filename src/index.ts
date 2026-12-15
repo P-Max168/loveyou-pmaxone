@@ -25,13 +25,18 @@ import {
 } from "./db.ts";
 import { cookiePair, isAssetPath, LANG_COOKIE, OAUTH_COOKIE, OAUTH_SECONDS, publicBase, readCookie, safeNext, SESSION_COOKIE, SESSION_SECONDS } from "./http.ts";
 import { DEFAULT_LANG, isLang, resolveLang, t, type Lang } from "./i18n.ts";
+import { botApp, serveBotAsset } from "./botRoutes.ts";
 import { handleLineWebhook } from "./lineWebhook.ts";
+import { handleOaEvents } from "./lineOa.ts";
 import { log } from "./log.ts";
 import { signedPhotoPath, photoSignatureOk } from "./media.ts";
+import { notifyLineQuery, pushLineTestNotice } from "./lineNotify.ts";
 import { scheduleOrderNotifications } from "./notify.ts";
+import { newOrderCode } from "./orderCode.ts";
 import { googleAuthorizeUrl, googleProfile, lineAuthorizeUrl, lineProfile } from "./oauth.ts";
 import { isCharacterType, MAX_PHOTOS, validateStoredPhotos } from "./photos.ts";
 import { DEFAULT_STYLE, isStickerCount, quote } from "./pricing.ts";
+import { fetchAssetWithRange, rangedR2Response } from "./range.ts";
 import { isStatus, canTransition, STATUS_KO } from "./status.ts";
 import { storeUserPhoto } from "./store.ts";
 import { landingPage, type PaymentInfo } from "./views/landing.ts";
@@ -51,7 +56,7 @@ type AppEnv = {
 const app = new Hono<AppEnv>();
 
 app.use("*", async (c, next) => {
-  if (isAssetPath(c.req.path)) return c.env.ASSETS.fetch(c.req.raw);
+  if (isAssetPath(c.req.path)) return fetchAssetWithRange(c.req.raw, c.env.ASSETS);
   c.set("user", null);
   c.set("session", null);
   c.set("isAdmin", false);
@@ -111,6 +116,9 @@ app.use("*", async (c, next) => {
 app.get("/health", (c) => c.json({ ok: true }));
 
 app.post("/line/webhook", (c) => handleLineWebhook(c.req.raw, c.env));
+app.post("/line/oa-events", (c) => handleOaEvents(c.req.raw, c.env, c.executionCtx));
+app.route("/bot", botApp);
+app.get("/media/bot-assets/:id", (c) => serveBotAsset(c));
 
 app.get("/", (c) => {
   const user = c.get("user");
@@ -310,10 +318,30 @@ app.post("/apply", async (c) => {
     contactLineId: lineId || null,
     contactPhone: phone || null,
     priceBaht: priced.total,
+    publicCode: "",
   };
-  const claimed = await insertApplication(c.env.DB, application, ids);
+  let publicCode = "";
+  let claimed = false;
+  for (let attempt = 0; attempt < 3 && !claimed; attempt += 1) {
+    publicCode = newOrderCode();
+    try {
+      const ok = await insertApplication(c.env.DB, { ...application, publicCode }, ids);
+      if (!ok) return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
+      claimed = true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/public_code/i.test(message) || attempt === 2) {
+        log("error", "application_insert_failed", {
+          applicationId,
+          name: error instanceof Error ? error.name : "Error",
+        });
+        return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
+      }
+    }
+  }
   if (!claimed) return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
-  log("info", "application_created", { applicationId, userId: auth.user.id, priceBaht: priced.total });
+  application.publicCode = publicCode;
+  log("info", "application_created", { applicationId, userId: auth.user.id, priceBaht: priced.total, publicCode });
   // Does not block or fail this redirect. LINE and webhook errors stay off the response.
   scheduleOrderNotifications(c.executionCtx, c.env, application, auth.user);
   return c.redirect("/apply?submitted=1", 303);
@@ -338,8 +366,20 @@ app.get("/admin", async (c) => {
       rows,
       filters,
       notice: c.req.query("notice") ?? null,
+      notifyLine: c.req.query("line") ?? null,
     }),
   );
+});
+
+app.post("/admin/notify-test", async (c) => {
+  const gate = requireAdmin(c);
+  if (gate instanceof Response) return gate;
+  const form = await c.req.formData();
+  if (!(await csrfOk(gate.session.csrf_token, form, null))) return c.redirect("/admin?notice=notify_csrf", 303);
+  const result = await pushLineTestNotice(c.env);
+  const line = notifyLineQuery(result);
+  log("info", "line_notify_test", { ok: result.ok, error: result.error, statuses: line });
+  return c.redirect(`/admin?notice=notify&line=${encodeURIComponent(line)}`, 303);
 });
 
 app.get("/admin/export.csv", async (c) => {
@@ -428,16 +468,14 @@ app.get("/media/photos/:id", async (c) => {
   if (!ok) return c.notFound();
   const photo = await getPhoto(c.env.DB, id);
   if (!photo || !["image/jpeg", "image/png", "image/webp"].includes(photo.content_type)) return c.notFound();
-  const object = await c.env.PHOTOS.get(photo.r2_key);
-  if (!object) return c.notFound();
   const ext = photo.content_type === "image/png" ? "png" : photo.content_type === "image/webp" ? "webp" : "jpg";
-  const headers = new Headers();
-  headers.set("content-type", photo.content_type);
-  headers.set("x-content-type-options", "nosniff");
-  headers.set("cache-control", "private, max-age=60");
-  headers.set("content-disposition", `inline; filename="photo.${ext}"`);
-  if (object.size) headers.set("content-length", String(object.size));
-  return new Response(object.body, { headers });
+  const ranged = await rangedR2Response(c.env.PHOTOS, photo.r2_key, c.req.raw, {
+    contentType: photo.content_type,
+    disposition: `inline; filename="photo.${ext}"`,
+    cacheControl: "private, max-age=60",
+  });
+  if (!ranged) return c.notFound();
+  return ranged;
 });
 
 app.notFound((c) => {

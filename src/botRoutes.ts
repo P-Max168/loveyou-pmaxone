@@ -1,0 +1,342 @@
+import { Hono, type Context } from "hono";
+import { botAuthStatus } from "./botAuth.ts";
+import { BOT_RATE, allowRequest, botRateKind } from "./botRate.ts";
+import { parseOutbound, sendToCustomer, type OutboundMessage } from "./botSend.ts";
+import { getApplication, listApplicationPhotos, nowIso, type ApplicationRow } from "./db.ts";
+import { publicBase } from "./http.ts";
+import {
+  addLineMessage,
+  appendAdminMemo,
+  findContactByApplication,
+  getBotAsset,
+  getLineContact,
+  insertBotAsset,
+  listBotOrders,
+  listLineMessages,
+  setOrderStatus,
+} from "./lineChat.ts";
+import { LINE_USER_ID, pushLineTestNotice } from "./lineNotify.ts";
+import { rangedR2Response } from "./range.ts";
+import { log } from "./log.ts";
+import { assetSignatureOk, signedAssetPath, signedPhotoPath } from "./media.ts";
+import { sniffImage } from "./photos.ts";
+import { canTransition, isStatus, nextStatuses } from "./status.ts";
+
+type BotEnv = { Bindings: Env };
+
+export const botApp = new Hono<BotEnv>();
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** LINE preview images must be 1MB or smaller. This upload is used as both original and preview. */
+export const MAX_BOT_PNG_BYTES = 1_000_000;
+
+botApp.onError((error, c) => {
+  log("error", "bot_api_failed", { name: error.name });
+  return c.json({ ok: false, error: "internal" }, 500);
+});
+
+botApp.use("*", async (c, next) => {
+  const verdict = await botAuthStatus(c.req.header("authorization"), c.env.BOT_API_KEY);
+  if (verdict === "unset") return c.json({ ok: false, error: "not_found" }, 404);
+  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+  const now = Date.now();
+  if (verdict === "denied") {
+    if (!allowRequest(`anon:${ip}`, now, BOT_RATE.anon.limit, BOT_RATE.anon.windowMs)) {
+      return rateLimited(c);
+    }
+    return c.json({ ok: false, error: "unauthorized" }, 401);
+  }
+  const kind = botRateKind(c.req.method, c.req.path);
+  const rule = BOT_RATE[kind];
+  if (!allowRequest(`${kind}:${ip}`, now, rule.limit, rule.windowMs)) return rateLimited(c);
+  await next();
+});
+
+botApp.notFound((c) => c.json({ ok: false, error: "not_found" }, 404));
+
+botApp.get("/orders", async (c) => {
+  const status = c.req.query("status") ?? "";
+  if (status && !isStatus(status)) return c.json({ ok: false, error: "bad_status" }, 400);
+  const sinceRaw = c.req.query("since") ?? "";
+  let since = "";
+  if (sinceRaw) {
+    const parsed = Date.parse(sinceRaw);
+    if (!Number.isFinite(parsed)) return c.json({ ok: false, error: "bad_since" }, 400);
+    since = new Date(parsed).toISOString();
+  }
+  const rows = await listBotOrders(c.env.DB, { status, since }, 50);
+  return c.json({
+    ok: true,
+    orders: rows.map((row) => ({
+      id: row.id,
+      public_code: row.public_code ?? null,
+      status: row.status,
+      character_type: row.character_type,
+      sticker_count: row.sticker_count,
+      animated: row.animated === 1 || row.animated === true,
+      extra_caption_languages: row.extra_caption_languages,
+      price_baht: row.price_baht,
+      line_user_id: row.oa_line_user_id ?? null,
+      display_name: row.display_name ?? null,
+      contact_line_id: row.contact_line_id ?? null,
+      contact_phone: row.contact_phone ?? null,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    })),
+  });
+});
+
+botApp.get("/orders/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ ok: false, error: "order_not_found" }, 404);
+  const row = await getApplication(c.env.DB, id);
+  if (!row) return c.json({ ok: false, error: "order_not_found" }, 404);
+  const photos = await listApplicationPhotos(c.env.DB, row.id);
+  const listed = [];
+  for (const photo of photos) {
+    const path = c.env.SESSION_SECRET ? await signedPhotoPath(c.env.SESSION_SECRET, photo.id) : null;
+    listed.push({
+      id: photo.id,
+      content_type: photo.content_type,
+      size_bytes: photo.size_bytes,
+      created_at: photo.created_at,
+      url: path ? absolute(c, path) : null,
+    });
+  }
+  let lineUserId = row.oa_line_user_id;
+  if (!lineUserId) {
+    const contact = await findContactByApplication(c.env.DB, row.id);
+    lineUserId = contact?.oaUserId ?? null;
+  }
+  return c.json({ ok: true, order: orderJson(row, lineUserId, listed) });
+});
+
+botApp.get("/conversations/:lineUserId", async (c) => {
+  const lineUserId = c.req.param("lineUserId");
+  if (!LINE_USER_ID.test(lineUserId)) return c.json({ ok: false, error: "bad_line_user_id" }, 400);
+  const contact = await getLineContact(c.env.DB, lineUserId);
+  const messages = await listLineMessages(c.env.DB, lineUserId, 50);
+  let order: Record<string, unknown> | null = null;
+  if (contact?.applicationId) {
+    const row = await getApplication(c.env.DB, contact.applicationId);
+    if (row) {
+      order = {
+        id: row.id,
+        public_code: row.public_code,
+        status: row.status,
+        line_user_id: row.oa_line_user_id ?? lineUserId,
+      };
+    }
+  }
+  return c.json({
+    ok: true,
+    line_user_id: lineUserId,
+    can_push: contact?.canPush ?? false,
+    order,
+    messages: messages.map((message) => ({
+      id: message.id,
+      direction: message.direction,
+      event_type: message.event_type,
+      message_type: message.message_type,
+      text: message.text,
+      photo_id: message.photo_id,
+      created_at: message.created_at,
+    })),
+  });
+});
+
+botApp.post("/notify-test", async (c) => {
+  const result = await pushLineTestNotice(c.env);
+  const body = {
+    ok: result.ok,
+    error: result.error,
+    token_status: result.tokenStatus,
+    results: result.results.map((item) => ({ line_user_id: item.lineUserId, status: item.status })),
+  };
+  if (result.ok) return c.json(body);
+  if (result.error === "unset" || result.error === "no_recipients" || result.error === "incomplete") {
+    return c.json(body, 409);
+  }
+  return c.json(body, 502);
+});
+
+botApp.post("/line/send", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: "bad_body" }, 400);
+  }
+  const parsed = parseOutbound(body);
+  if (!parsed.ok) return c.json({ ok: false, error: parsed.error }, 400);
+  const contact = await getLineContact(c.env.DB, parsed.lineUserId);
+  const sent = await sendToCustomer(c.env, contact, parsed.lineUserId, parsed.messages);
+  if (!sent.ok) {
+    const status = sent.status === 403 ? 403 : 502;
+    return c.json({ ok: false, error: sent.error }, status);
+  }
+  await logOutbound(c.env.DB, parsed.lineUserId, contact?.applicationId ?? null, parsed.messages);
+  log("info", "bot_send_ok", { lineUserId: parsed.lineUserId, count: parsed.messages.length });
+  return c.json({ ok: true });
+});
+
+botApp.post("/orders/:id/status", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ ok: false, error: "order_not_found" }, 404);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: "bad_body" }, 400);
+  }
+  if (!body || typeof body !== "object") return c.json({ ok: false, error: "bad_body" }, 400);
+  const status = (body as { status?: unknown }).status;
+  const note = (body as { note?: unknown }).note;
+  if (typeof status !== "string" || !isStatus(status)) return c.json({ ok: false, error: "bad_status" }, 400);
+  if (note !== undefined && note !== null && typeof note !== "string") return c.json({ ok: false, error: "bad_note" }, 400);
+  if (typeof note === "string" && note.trim().length > 1000) return c.json({ ok: false, error: "bad_note" }, 400);
+  const row = await getApplication(c.env.DB, id);
+  if (!row) return c.json({ ok: false, error: "order_not_found" }, 404);
+  if (!canTransition(row.status, status)) {
+    return c.json({ ok: false, error: "transition", allowed: nextStatuses(row.status) }, 409);
+  }
+  const memo = typeof note === "string" && note.trim() ? appendAdminMemo(row.admin_memo, note, nowIso()) : row.admin_memo;
+  await setOrderStatus(c.env.DB, id, status, memo);
+  log("info", "bot_status_changed", { applicationId: id, from: row.status, to: status });
+  return c.json({ ok: true, status, admin_memo: memo });
+});
+
+botApp.post("/orders/:id/assets", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ ok: false, error: "order_not_found" }, 404);
+  const row = await getApplication(c.env.DB, id);
+  if (!row) return c.json({ ok: false, error: "order_not_found" }, 404);
+  if (!c.env.SESSION_SECRET) return c.json({ ok: false, error: "unsigned" }, 500);
+  const declared = Number(c.req.header("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > MAX_BOT_PNG_BYTES + 256 * 1024) {
+    return c.json({ ok: false, error: "too_large" }, 413);
+  }
+  const bytes = await readPng(c);
+  if (bytes instanceof Response) return bytes;
+  const sniffed = sniffImage(bytes.subarray(0, 16));
+  if (sniffed !== "image/png") return c.json({ ok: false, error: "bad_type" }, 400);
+  if (bytes.byteLength > MAX_BOT_PNG_BYTES) return c.json({ ok: false, error: "too_large" }, 413);
+  const assetId = crypto.randomUUID();
+  const key = `drafts/${id}/${assetId}.png`;
+  try {
+    await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: "image/png" } });
+    await insertBotAsset(c.env.DB, { id: assetId, applicationId: id, r2Key: key, sizeBytes: bytes.byteLength });
+  } catch (error) {
+    await c.env.PHOTOS.delete(key).catch(() => undefined);
+    log("error", "bot_asset_failed", { name: error instanceof Error ? error.name : "Error" });
+    return c.json({ ok: false, error: "store_failed" }, 500);
+  }
+  const path = await signedAssetPath(c.env.SESSION_SECRET, assetId);
+  const url = absolute(c, path);
+  return c.json({
+    ok: true,
+    asset_id: assetId,
+    url,
+    preview_url: `${url}&preview=1`,
+    content_type: "image/png",
+    size_bytes: bytes.byteLength,
+  });
+});
+
+export async function serveBotAsset(c: {
+  env: Env;
+  req: { raw: Request; param: (name: string) => string; query: (name: string) => string | undefined };
+}): Promise<Response> {
+  const id = c.req.param("id");
+  const secret = c.env.SESSION_SECRET ?? "";
+  const ok = await assetSignatureOk(secret, id, c.req.query("exp") ?? "", c.req.query("sig") ?? "");
+  if (!ok) return new Response(null, { status: 404 });
+  const asset = await getBotAsset(c.env.DB, id);
+  if (!asset || asset.content_type !== "image/png") return new Response(null, { status: 404 });
+  const ranged = await rangedR2Response(c.env.PHOTOS, asset.r2_key, c.req.raw, {
+    contentType: "image/png",
+    disposition: 'inline; filename="draft.png"',
+    cacheControl: "public, max-age=600",
+  });
+  if (!ranged) return new Response(null, { status: 404 });
+  return ranged;
+}
+
+function rateLimited(c: Context<BotEnv>): Response {
+  c.header("retry-after", "60");
+  return c.json({ ok: false, error: "rate_limited" }, 429);
+}
+
+function absolute(c: { req: { url: string }; env: Env }, path: string): string {
+  return `${publicBase(c.env.PUBLIC_BASE_URL, c.req.url)}${path}`;
+}
+
+function orderJson(
+  row: ApplicationRow,
+  lineUserId: string | null,
+  photos: { id: string; content_type: string; size_bytes: number; created_at: string; url: string | null }[],
+) {
+  return {
+    id: row.id,
+    public_code: row.public_code,
+    user_id: row.user_id,
+    status: row.status,
+    character_type: row.character_type,
+    sticker_count: row.sticker_count,
+    animated: row.animated === 1,
+    extra_caption_languages: row.extra_caption_languages,
+    style_preference: row.style_preference,
+    notes: row.notes,
+    price_baht: row.price_baht,
+    admin_memo: row.admin_memo,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    contact: {
+      line_id: row.contact_line_id,
+      phone: row.contact_phone,
+      email: row.email,
+      display_name: row.display_name,
+      provider: row.provider,
+      provider_user_id: row.provider_user_id,
+    },
+    line_user_id: lineUserId,
+    photos,
+  };
+}
+
+async function logOutbound(
+  db: D1Database,
+  lineUserId: string,
+  applicationId: string | null,
+  messages: OutboundMessage[],
+): Promise<void> {
+  const now = nowIso();
+  for (const message of messages) {
+    await addLineMessage(db, {
+      id: crypto.randomUUID(),
+      oaUserId: lineUserId,
+      direction: "out",
+      eventType: "message",
+      messageType: message.type,
+      text: message.type === "text" ? message.text : message.url,
+      photoId: null,
+      r2Key: null,
+      contentType: message.type === "image" ? "image/png" : null,
+      sizeBytes: null,
+      lineMessageId: null,
+      applicationId,
+      createdAt: now,
+    });
+  }
+}
+
+async function readPng(c: { req: { header: (name: string) => string | undefined; arrayBuffer: () => Promise<ArrayBuffer>; formData: () => Promise<FormData> } }): Promise<Uint8Array | Response> {
+  const type = c.req.header("content-type") ?? "";
+  if (type.startsWith("multipart/form-data")) {
+    const form = await c.req.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return Response.json({ ok: false, error: "bad_type" }, { status: 400 });
+    return new Uint8Array(await file.arrayBuffer());
+  }
+  return new Uint8Array(await c.req.arrayBuffer());
+}

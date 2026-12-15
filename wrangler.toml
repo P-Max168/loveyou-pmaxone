@@ -52,9 +52,11 @@ bucket_name = "loveyou-photos"
 # Optional, and intentionally not in `required`:
 # LINE_NOTIFY_CHANNEL_ID, LINE_NOTIFY_CHANNEL_SECRET,
 # LINE_NOTIFY_CHANNEL_ACCESS_TOKEN, ADMIN_NOTIFY_LINE_USER_IDS,
-# WEBHOOK_URL, WEBHOOK_SECRET.
-# A missing notify secret skips the LINE push. Do not promote these names
-# into the required list. See docs/SETUP.md.
+# WEBHOOK_URL, WEBHOOK_SECRET,
+# BOT_WAKE_URL, BOT_WAKE_SECRET, BOT_API_KEY.
+# A missing notify secret skips the LINE push. A missing bot secret skips
+# the assistant wake and hides /bot/*. Do not promote these names into the
+# required list. See docs/SETUP.md.
 [secrets]
 required = [
   "LINE_LOGIN_CHANNEL_ID",
