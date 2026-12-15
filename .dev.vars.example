@@ -19,3 +19,11 @@ PAYMENT_PROMPTPAY_ID=
 # Optional signed webhook. Both must be set or neither is used.
 WEBHOOK_URL=
 WEBHOOK_SECRET=
+
+# Optional LINE push when a new order is saved. Leave blank to skip it.
+# Not part of the deploy required-secrets check. See docs/SETUP.md.
+# Token and channel secret belong to the @499ojibh Messaging API channel,
+# not the LINE Login channel. User IDs are per provider.
+LINE_NOTIFY_CHANNEL_ACCESS_TOKEN=
+LINE_NOTIFY_CHANNEL_SECRET=
+ADMIN_NOTIFY_LINE_USER_IDS=

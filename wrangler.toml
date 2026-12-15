@@ -1,7 +1,7 @@
 # LoveYou — loveyou.pmaxone.com
 # D1 loveyou-db (production).
-# Payment accounts, OAuth secrets, and the webhook are Wrangler secrets.
-# Names only live here. Values never belong in git.
+# Payment accounts, OAuth secrets, the webhook, and the optional LINE
+# order push are Wrangler secrets. Names only live here. Values never belong in git.
 
 name = "loveyou-pmaxone"
 main = "src/index.ts"
@@ -49,6 +49,11 @@ migrations_dir = "migrations"
 binding = "PHOTOS"
 bucket_name = "loveyou-photos"
 
+# Optional, and intentionally not in `required`:
+# LINE_NOTIFY_CHANNEL_ACCESS_TOKEN, LINE_NOTIFY_CHANNEL_SECRET,
+# ADMIN_NOTIFY_LINE_USER_IDS, WEBHOOK_URL, WEBHOOK_SECRET.
+# A missing notify secret skips the LINE push. Do not promote these names
+# into the required list. See docs/SETUP.md.
 [secrets]
 required = [
   "LINE_LOGIN_CHANNEL_ID",

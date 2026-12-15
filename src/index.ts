@@ -25,8 +25,10 @@ import {
 } from "./db.ts";
 import { cookiePair, isAssetPath, LANG_COOKIE, OAUTH_COOKIE, OAUTH_SECONDS, publicBase, readCookie, safeNext, SESSION_COOKIE, SESSION_SECONDS } from "./http.ts";
 import { DEFAULT_LANG, isLang, resolveLang, t, type Lang } from "./i18n.ts";
+import { handleLineWebhook } from "./lineWebhook.ts";
 import { log } from "./log.ts";
 import { signedPhotoPath, photoSignatureOk } from "./media.ts";
+import { scheduleOrderNotifications } from "./notify.ts";
 import { googleAuthorizeUrl, googleProfile, lineAuthorizeUrl, lineProfile } from "./oauth.ts";
 import { isCharacterType, MAX_PHOTOS, validateStoredPhotos } from "./photos.ts";
 import { DEFAULT_STYLE, isStickerCount, quote } from "./pricing.ts";
@@ -35,7 +37,6 @@ import { storeUserPhoto } from "./store.ts";
 import { landingPage, type PaymentInfo } from "./views/landing.ts";
 import { privacyPage, termsPage } from "./views/legal.ts";
 import { adminDetailPage, adminListPage, applyPage, forbiddenPage, googleNoticePage, loginPage, messagePage } from "./views/pages.ts";
-import { notifyNewApplication } from "./webhook.ts";
 
 type AppEnv = {
   Bindings: Env;
@@ -108,6 +109,8 @@ app.use("*", async (c, next) => {
 });
 
 app.get("/health", (c) => c.json({ ok: true }));
+
+app.post("/line/webhook", (c) => handleLineWebhook(c.req.raw, c.env));
 
 app.get("/", (c) => {
   const user = c.get("user");
@@ -311,7 +314,8 @@ app.post("/apply", async (c) => {
   const claimed = await insertApplication(c.env.DB, application, ids);
   if (!claimed) return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
   log("info", "application_created", { applicationId, userId: auth.user.id, priceBaht: priced.total });
-  c.executionCtx.waitUntil(notifyNewApplication(c.env, application, auth.user));
+  // Does not block or fail this redirect. LINE and webhook errors stay off the response.
+  scheduleOrderNotifications(c.executionCtx, c.env, application, auth.user);
   return c.redirect("/apply?submitted=1", 303);
 });
 
