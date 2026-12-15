@@ -75,6 +75,9 @@ class MemoryStore implements OaStore {
     this.events.add(eventId);
     return true;
   }
+  async releaseEvent(eventId: string): Promise<void> {
+    this.events.delete(eventId);
+  }
   async findLineLoginUser(sub: string) {
     return this.login.get(sub) ?? null;
   }
@@ -246,6 +249,27 @@ describe("order linking", () => {
     expect(wakes.at(-1)).toMatchObject({ type: "line.message", order_id: null, line_user_id: USER_ID, message: "사진 더 보낼게요" });
   });
 
+  it("drops the receipt when storing fails so the same event can be replayed", async () => {
+    vi.stubGlobal("fetch", async () => new Response("ok"));
+    const store = new MemoryStore();
+    let failed = false;
+    const original = store.saveContact.bind(store);
+    store.saveContact = async (contact) => {
+      if (!failed) {
+        failed = true;
+        throw new Error("d1 down");
+      }
+      await original(contact);
+    };
+    const event = userEvent("다시 보내 주세요", "4040");
+    await expect(ingestOaEvents(wakeEnv(), store, [event])).rejects.toThrow("d1 down");
+    expect(store.events.has(event.eventId)).toBe(false);
+    expect(store.messages).toHaveLength(0);
+    await ingestOaEvents(wakeEnv(), store, [event]);
+    expect(store.events.has(event.eventId)).toBe(true);
+    expect(store.messages).toHaveLength(1);
+  });
+
   it("shows the LINE consult button with the order code after submit", () => {
     const html = applyPage({
       lang: "ko",
@@ -314,6 +338,24 @@ describe("bot auth", () => {
     );
     expect(opened.status).toBe(404);
     expect(await opened.json()).toEqual({ ok: false, error: "order_not_found" });
+
+    const photoId = "22222222-2222-4222-8222-222222222222";
+    const conversation = await worker.fetch(
+      new Request(`https://loveyou.pmaxone.com/bot/conversations/${USER_ID}`, {
+        headers: { authorization: `Bearer ${API_KEY}` },
+      }),
+      {
+        BOT_API_KEY: API_KEY,
+        SESSION_SECRET: "session-secret",
+        PUBLIC_BASE_URL: "https://loveyou.pmaxone.com",
+        DB: conversationDb(photoId),
+      } as Env,
+      exec(),
+    );
+    expect(conversation.status).toBe(200);
+    const body = (await conversation.json()) as { messages: { photo_id: string; url: string | null }[] };
+    expect(body.messages[0]?.photo_id).toBe(photoId);
+    expect(body.messages[0]?.url).toContain(`https://loveyou.pmaxone.com/media/photos/${photoId}?exp=`);
   });
 });
 
@@ -521,6 +563,38 @@ function applicationRow(): ApplicationRow {
     provider: "line",
     provider_user_id: USER_ID,
   };
+}
+
+function conversationDb(photoId: string): D1Database {
+  const statement = {
+    bind() {
+      return statement;
+    },
+    async first() {
+      return { oa_user_id: USER_ID, user_id: null, application_id: null, can_push: 1 };
+    },
+    async all() {
+      return {
+        results: [
+          {
+            id: "m1",
+            oa_user_id: USER_ID,
+            direction: "in",
+            event_type: "message",
+            message_type: "image",
+            text: null,
+            photo_id: photoId,
+            application_id: null,
+            created_at: "2026-12-15T00:00:00.000Z",
+          },
+        ],
+      };
+    },
+    async run() {
+      return { meta: { changes: 1 } };
+    },
+  };
+  return { prepare() { return statement; } } as unknown as D1Database;
 }
 
 function emptyDb(): D1Database {

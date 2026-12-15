@@ -10,6 +10,7 @@ import {
 import {
   attachLooseImages,
   claimLineEvent,
+  releaseLineEvent,
   downloadLineContent,
   findLineLoginUser,
   findOrderByCode,
@@ -43,6 +44,7 @@ export type ParsedOaEvent = {
 
 export type OaStore = {
   claimEvent(eventId: string): Promise<boolean>;
+  releaseEvent(eventId: string): Promise<void>;
   findLineLoginUser(sub: string): Promise<{ id: string } | null>;
   findOrderByCode(code: string): Promise<{ id: string; userId: string } | null>;
   latestOrderId(userId: string): Promise<string | null>;
@@ -65,6 +67,7 @@ export type OaStore = {
 export function d1OaStore(env: { DB: D1Database; PHOTOS: R2Bucket }): OaStore {
   return {
     claimEvent: (eventId) => claimLineEvent(env.DB, eventId),
+    releaseEvent: (eventId) => releaseLineEvent(env.DB, eventId),
     findLineLoginUser: (sub) => findLineLoginUser(env.DB, sub),
     findOrderByCode: (code) => findOrderByCode(env.DB, code),
     latestOrderId: (userId) => latestOrderId(env.DB, userId),
@@ -209,6 +212,22 @@ export async function ingestOaEvents(env: Env, store: OaStore, events: ParsedOaE
   for (const event of events) {
     const fresh = await store.claimEvent(event.eventId);
     if (!fresh) continue;
+    try {
+      await storeOaEvent(env, store, event, imageUsers);
+    } catch (error) {
+      await store.releaseEvent(event.eventId).catch(() => undefined);
+      throw error;
+    }
+  }
+  await Promise.all([...imageUsers].map((userId) => imageWakeDone(userId)));
+}
+
+async function storeOaEvent(
+  env: Env,
+  store: OaStore,
+  event: ParsedOaEvent,
+  imageUsers: Set<string>,
+): Promise<void> {
     const link = await resolveLink(store, event.oaUserId, event.text);
     const canPush = event.kind === "unfollow" ? false : true;
     await store.saveContact({
@@ -259,7 +278,7 @@ export async function ingestOaEvents(env: Env, store: OaStore, events: ParsedOaE
         messageType: "image",
         linked: Boolean(link.applicationId),
       });
-      continue;
+      return;
     }
     await store.addMessage({
       oaUserId: event.oaUserId,
@@ -285,8 +304,6 @@ export async function ingestOaEvents(env: Env, store: OaStore, events: ParsedOaE
       messageType: event.messageType,
       linked: Boolean(link.applicationId),
     });
-  }
-  await Promise.all([...imageUsers].map((userId) => imageWakeDone(userId)));
 }
 
 /**
