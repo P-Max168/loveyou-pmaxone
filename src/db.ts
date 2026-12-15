@@ -223,6 +223,8 @@ export type NewApplication = {
   contactPhone: string | null;
   priceBaht: number;
   publicCode?: string | null;
+  /** Version of /policy the customer agreed to. Stored with the time of agreement. */
+  policyVersion: string;
 };
 
 export async function insertApplication(db: D1Database, app: NewApplication, photoIds: string[]): Promise<boolean> {
@@ -234,8 +236,9 @@ export async function insertApplication(db: D1Database, app: NewApplication, pho
            id, user_id, character_type, sticker_count, animated, extra_caption_languages,
            style_preference, notes, contact_line_id, contact_phone, price_baht,
            consent_portrait, consent_rights, consent_copyright, consent_no_refund, consent_ownership,
-           status, admin_memo, public_code, oa_line_user_id, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1, 1, 'received', NULL, ?, NULL, ?, ?)`,
+           status, admin_memo, public_code, oa_line_user_id, created_at, updated_at,
+           policy_version, policy_agreed_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1, 1, 'received', NULL, ?, NULL, ?, ?, ?, ?)`,
       )
       .bind(
         app.id,
@@ -251,6 +254,8 @@ export async function insertApplication(db: D1Database, app: NewApplication, pho
         app.priceBaht,
         app.publicCode ?? null,
         now,
+        now,
+        app.policyVersion,
         now,
       ),
   ];

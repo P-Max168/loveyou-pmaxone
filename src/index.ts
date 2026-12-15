@@ -41,6 +41,8 @@ import { isStatus, canTransition, STATUS_KO } from "./status.ts";
 import { storeUserPhoto } from "./store.ts";
 import { landingPage, type PaymentInfo } from "./views/landing.ts";
 import { privacyPage, termsPage } from "./views/legal.ts";
+import { policyPage } from "./views/policy.ts";
+import { POLICY_VERSION, hasAllConsents } from "./policy.ts";
 import { adminDetailPage, adminListPage, applyPage, forbiddenPage, googleNoticePage, loginPage, messagePage } from "./views/pages.ts";
 
 type AppEnv = {
@@ -171,6 +173,18 @@ app.get("/privacy", (c) => {
   );
 });
 
+app.get("/policy", (c) => {
+  return c.html(
+    policyPage({
+      lang: c.get("lang"),
+      path: here(c),
+      user: c.get("user"),
+      isAdmin: c.get("isAdmin"),
+      csrf: c.get("session")?.csrf_token ?? null,
+    }),
+  );
+});
+
 app.get("/terms", (c) => {
   return c.html(
     termsPage({
@@ -283,7 +297,7 @@ app.post("/apply", async (c) => {
   const phone = textField(form, "contact_phone");
   if (lineId.length > 80 || phone.length > 80) return c.redirect("/apply?error=err_contact", 303);
   if (!lineId && !phone) return c.redirect(`/apply?error=err_contact&for=${character}`, 303);
-  if (!consented(form)) return c.redirect(`/apply?error=err_consent&for=${character}`, 303);
+  if (!hasAllConsents(form)) return c.redirect(`/apply?error=err_consent&for=${character}`, 303);
 
   const requestedIds = uniqueIds(form.getAll("photo_ids").map((value) => String(value)));
   if (requestedIds === null) return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
@@ -319,6 +333,7 @@ app.post("/apply", async (c) => {
     contactPhone: phone || null,
     priceBaht: priced.total,
     publicCode: "",
+    policyVersion: POLICY_VERSION,
   };
   let publicCode = "";
   let claimed = false;
@@ -578,14 +593,6 @@ function originOk(c: { req: { url: string; header: (name: string) => string | un
 function textField(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === "string" ? value.trim() : "";
-}
-
-function consented(form: FormData): boolean {
-  for (const name of ["consent_portrait", "consent_rights", "consent_copyright", "consent_no_refund", "consent_ownership"]) {
-    const value = form.get(name);
-    if (value !== "1" && value !== "on") return false;
-  }
-  return true;
 }
 
 function uniqueIds(values: string[]): string[] | null {

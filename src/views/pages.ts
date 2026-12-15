@@ -260,6 +260,7 @@ export function applyPage(opts: {
       </div>
       <fieldset>
         <legend>${esc(t(lang, "consent_title"))}</legend>
+        ${policyCheck(lang)}
         ${check("consent_portrait", t(lang, "consent_portrait"))}
         ${check("consent_rights", t(lang, "consent_rights"))}
         ${check("consent_copyright", t(lang, "consent_copyright"))}
@@ -291,6 +292,13 @@ function notifyBanner(lang: Lang, notice: string | null, line: string | null): s
 
 function check(name: string, label: string): string {
   return `<label class="check"><input type="checkbox" name="${name}" value="1"><span>${esc(label)}</span></label>`;
+}
+
+/** Required box that links to /policy. The server rejects the order without it too. */
+function policyCheck(lang: Lang): string {
+  const link = `<a href="/policy" target="_blank" rel="noopener">${esc(t(lang, "consent_policy_link"))}</a>`;
+  const label = esc(t(lang, "consent_policy")).replace("{link}", link);
+  return `<label class="check check-policy"><input type="checkbox" name="consent_policy" value="1" required><span>${label}</span></label>`;
 }
 
 export function statusBadge(lang: Lang, status: string): string {
