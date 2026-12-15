@@ -17,7 +17,11 @@ PUBLIC_BASE_URL = "https://loveyou.pmaxone.com"
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = true
+# Boolean true still lets the asset cache answer /examples/* with a stored
+# full-file 200 and ignore Range. This route invokes the Worker first so
+# fetchAssetWithRange can return 206 / 416. Other paths stay on the asset
+# router when a file exists, and fall through to the Worker otherwise.
+run_worker_first = ["/examples/*"]
 
 [observability]
 enabled = true

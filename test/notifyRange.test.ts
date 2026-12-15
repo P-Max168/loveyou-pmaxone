@@ -140,6 +140,8 @@ describe("byte ranges", () => {
     expect(ranged.headers.get("accept-ranges")).toBe("bytes");
     expect(ranged.headers.get("content-length")).toBe("1024");
     expect(ranged.headers.get("content-type")).toBe("video/mp4");
+    expect(ranged.headers.get("cache-control")).toBe("private, no-store");
+    expect(ranged.headers.get("cdn-cache-control")).toBe("no-store");
     const slice = new Uint8Array(await ranged.arrayBuffer());
     expect(slice.byteLength).toBe(1024);
     expect(slice[0]).toBe(9);
@@ -160,8 +162,48 @@ describe("byte ranges", () => {
     );
     expect(missing.status).toBe(416);
     expect(missing.headers.get("content-range")).toBe("bytes */2048");
+    expect(missing.headers.get("accept-ranges")).toBe("bytes");
+    const openEnded = await fetchAssetWithRange(
+      new Request("https://loveyou.pmaxone.com/examples/hero.mp4", { headers: { range: "bytes=99999999-" } }),
+      assets as unknown as Fetcher,
+    );
+    expect(openEnded.status).toBe(416);
+    expect(openEnded.headers.get("content-range")).toBe("bytes */2048");
     expect(parseByteRange("bytes=1024-", 2048)).toEqual({ kind: "ok", start: 1024, end: 2047 });
     expect(contentRangeHeader(0, 1023, 2048)).toBe("bytes 0-1023/2048");
+  });
+
+  it("slices an example asset that has no content-length", async () => {
+    const bytes = new Uint8Array(1500);
+    bytes[0] = 3;
+    bytes[1023] = 4;
+    const assets = {
+      async fetch() {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(bytes);
+            controller.close();
+          },
+        });
+        return new Response(stream, { headers: { "content-type": "image/jpeg" } });
+      },
+    } as unknown as Fetcher;
+    const ranged = await fetchAssetWithRange(
+      new Request("https://loveyou.pmaxone.com/examples/couple-photo.jpg", { headers: { range: "bytes=0-1023" } }),
+      assets,
+    );
+    expect(ranged.status).toBe(206);
+    expect(ranged.headers.get("content-range")).toBe("bytes 0-1023/1500");
+    expect(ranged.headers.get("accept-ranges")).toBe("bytes");
+    expect(ranged.headers.get("cdn-cache-control")).toBe("no-store");
+    expect(new Uint8Array(await ranged.arrayBuffer()).byteLength).toBe(1024);
+
+    const tooFar = await fetchAssetWithRange(
+      new Request("https://loveyou.pmaxone.com/examples/couple-photo.jpg", { headers: { range: "bytes=99999999-" } }),
+      assets,
+    );
+    expect(tooFar.status).toBe(416);
+    expect(tooFar.headers.get("content-range")).toBe("bytes */1500");
   });
 
   it("serves an R2 object with the same range headers", async () => {
