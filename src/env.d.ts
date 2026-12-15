@@ -17,4 +17,10 @@ interface Env {
   LINE_NOTIFY_CHANNEL_SECRET?: string;
   /** Comma-separated Messaging API user IDs. Not the same value as LINE Login unless one provider. */
   ADMIN_NOTIFY_LINE_USER_IDS?: string;
+  /** Optional https endpoint. The owner's assistant is POSTed here on new orders and LINE chats. */
+  BOT_WAKE_URL?: string;
+  /** Bearer token for BOT_WAKE_URL. Both must be set or the wake is skipped. */
+  BOT_WAKE_SECRET?: string;
+  /** Bearer token for /bot/*. If unset, those routes respond 404. */
+  BOT_API_KEY?: string;
 }

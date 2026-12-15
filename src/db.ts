@@ -35,6 +35,8 @@ export type ApplicationRow = {
   price_baht: number;
   status: Status;
   admin_memo: string | null;
+  public_code: string | null;
+  oa_line_user_id: string | null;
   created_at: string;
   updated_at: string;
   display_name: string | null;
@@ -220,6 +222,7 @@ export type NewApplication = {
   contactLineId: string | null;
   contactPhone: string | null;
   priceBaht: number;
+  publicCode?: string | null;
 };
 
 export async function insertApplication(db: D1Database, app: NewApplication, photoIds: string[]): Promise<boolean> {
@@ -231,8 +234,8 @@ export async function insertApplication(db: D1Database, app: NewApplication, pho
            id, user_id, character_type, sticker_count, animated, extra_caption_languages,
            style_preference, notes, contact_line_id, contact_phone, price_baht,
            consent_portrait, consent_rights, consent_copyright, consent_no_refund, consent_ownership,
-           status, admin_memo, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1, 1, 'received', NULL, ?, ?)`,
+           status, admin_memo, public_code, oa_line_user_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1, 1, 'received', NULL, ?, NULL, ?, ?)`,
       )
       .bind(
         app.id,
@@ -246,6 +249,7 @@ export async function insertApplication(db: D1Database, app: NewApplication, pho
         app.contactLineId,
         app.contactPhone,
         app.priceBaht,
+        app.publicCode ?? null,
         now,
         now,
       ),
@@ -272,7 +276,7 @@ export async function insertApplication(db: D1Database, app: NewApplication, pho
 const APP_SELECT = `SELECT
   a.id, a.user_id, a.character_type, a.sticker_count, a.animated, a.extra_caption_languages,
   a.style_preference, a.notes, a.contact_line_id, a.contact_phone, a.price_baht, a.status,
-  a.admin_memo, a.created_at, a.updated_at,
+  a.admin_memo, a.public_code, a.oa_line_user_id, a.created_at, a.updated_at,
   u.display_name, u.email, u.provider, u.provider_user_id
 FROM applications a
 JOIN users u ON u.id = a.user_id`;

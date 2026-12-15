@@ -343,6 +343,18 @@ table.price thead th { font-size: 0.85rem; }
 }
 .banner { border-radius: 16px; padding: 12px 14px; font-weight: 700; }
 .banner-ok { background: #e8fff2; color: #046b38; }
+.consult-card {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 18px;
+  padding: 16px;
+  border: 2px solid var(--green);
+  border-radius: 18px;
+  background: #f3fff8;
+}
+.consult-card p { margin: 0; font-weight: 700; }
+.consult-code { font-size: 1.05rem; }
+.consult-link { justify-self: start; margin-top: 4px; }
 .banner-bad { background: #fff1f2; color: #9f1239; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }

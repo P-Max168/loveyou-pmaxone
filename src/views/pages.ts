@@ -11,6 +11,7 @@ import {
 import { ANIMATED_ADDON, BASE_PRICE, DEFAULT_STYLE, EXTRA_LANGUAGE_BAHT, MAX_EXTRA_LANGUAGES, STICKER_COUNTS } from "../pricing.ts";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS, PERSON_MIN, PERSON_RECOMMENDED, PET_MIN } from "../photos.ts";
 import { STATUS_KO, nextStatuses, type Status } from "../status.ts";
+import { lineConsultUrl } from "../orderCode.ts";
 import { esc, layout } from "./layout.ts";
 
 function shell(opts: {
@@ -107,6 +108,27 @@ function bannerFor(lang: Lang, code: string | null, character: string | null): s
   return `<p id="form-error" class="banner ${kind}" role="status">${esc(text)}</p>`;
 }
 
+function consultHref(lang: Lang, code: string | null | undefined): string {
+  if (!code) return "";
+  return lineConsultUrl(t(lang, "consult_message", { code }));
+}
+
+function consultCard(lang: Lang, code: string | null | undefined): string {
+  const href = consultHref(lang, code);
+  if (!href || !code) return "";
+  return `<div class="consult-card">
+    <p>${esc(t(lang, "consult_hint"))}</p>
+    <p class="consult-code"><code>${esc(code)}</code></p>
+    <a class="btn btn-line btn-block" href="${esc(href)}">${esc(t(lang, "consult_line"))}</a>
+  </div>`;
+}
+
+function consultLink(lang: Lang, code: string | null | undefined): string {
+  const href = consultHref(lang, code);
+  if (!href) return "";
+  return `<a class="btn btn-line consult-link" href="${esc(href)}">${esc(t(lang, "consult_line"))}</a>`;
+}
+
 function isErrorKey(code: string): code is Key {
   return [
     "err_auth",
@@ -157,6 +179,7 @@ export function applyPage(opts: {
           (app) => `<li class="app-card">
             <div class="app-top">${statusBadge(lang, app.status)}<time>${esc(formatWhen(lang, app.created_at))}</time></div>
             <p>${esc(app.character_type === "pet" ? t(lang, "apply_pet") : t(lang, "apply_person"))} · ${esc(formatCount(lang, app.sticker_count))} · ${esc(formatBaht(lang, app.price_baht))}</p>
+            ${consultLink(lang, app.public_code)}
           </li>`,
         )
         .join("")}</ul>`
@@ -168,6 +191,7 @@ export function applyPage(opts: {
     <p class="note">${esc(t(lang, "account_id"))}: <code>${esc(user.provider_user_id)}</code></p>
     <p>${esc(t(lang, "apply_lead"))}</p>
     ${bannerFor(lang, opts.notice, opts.character)}
+    ${opts.notice === "submitted" ? consultCard(lang, opts.applications[0]?.public_code) : ""}
     <form id="apply-form" class="card form js-price" method="post" action="/apply" enctype="multipart/form-data">
       <input type="hidden" name="csrf" value="${esc(opts.csrf)}">
       <fieldset>

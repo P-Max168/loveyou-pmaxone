@@ -25,10 +25,13 @@ import {
 } from "./db.ts";
 import { cookiePair, isAssetPath, LANG_COOKIE, OAUTH_COOKIE, OAUTH_SECONDS, publicBase, readCookie, safeNext, SESSION_COOKIE, SESSION_SECONDS } from "./http.ts";
 import { DEFAULT_LANG, isLang, resolveLang, t, type Lang } from "./i18n.ts";
+import { botApp, serveBotAsset } from "./botRoutes.ts";
 import { handleLineWebhook } from "./lineWebhook.ts";
+import { handleOaEvents } from "./lineOa.ts";
 import { log } from "./log.ts";
 import { signedPhotoPath, photoSignatureOk } from "./media.ts";
 import { scheduleOrderNotifications } from "./notify.ts";
+import { newOrderCode } from "./orderCode.ts";
 import { googleAuthorizeUrl, googleProfile, lineAuthorizeUrl, lineProfile } from "./oauth.ts";
 import { isCharacterType, MAX_PHOTOS, validateStoredPhotos } from "./photos.ts";
 import { DEFAULT_STYLE, isStickerCount, quote } from "./pricing.ts";
@@ -111,6 +114,9 @@ app.use("*", async (c, next) => {
 app.get("/health", (c) => c.json({ ok: true }));
 
 app.post("/line/webhook", (c) => handleLineWebhook(c.req.raw, c.env));
+app.post("/line/oa-events", (c) => handleOaEvents(c.req.raw, c.env, c.executionCtx));
+app.route("/bot", botApp);
+app.get("/media/bot-assets/:id", (c) => serveBotAsset(c));
 
 app.get("/", (c) => {
   const user = c.get("user");
@@ -310,10 +316,30 @@ app.post("/apply", async (c) => {
     contactLineId: lineId || null,
     contactPhone: phone || null,
     priceBaht: priced.total,
+    publicCode: "",
   };
-  const claimed = await insertApplication(c.env.DB, application, ids);
+  let publicCode = "";
+  let claimed = false;
+  for (let attempt = 0; attempt < 3 && !claimed; attempt += 1) {
+    publicCode = newOrderCode();
+    try {
+      const ok = await insertApplication(c.env.DB, { ...application, publicCode }, ids);
+      if (!ok) return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
+      claimed = true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/public_code/i.test(message) || attempt === 2) {
+        log("error", "application_insert_failed", {
+          applicationId,
+          name: error instanceof Error ? error.name : "Error",
+        });
+        return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
+      }
+    }
+  }
   if (!claimed) return c.redirect(`/apply?error=err_upload&for=${character}`, 303);
-  log("info", "application_created", { applicationId, userId: auth.user.id, priceBaht: priced.total });
+  application.publicCode = publicCode;
+  log("info", "application_created", { applicationId, userId: auth.user.id, priceBaht: priced.total, publicCode });
   // Does not block or fail this redirect. LINE and webhook errors stay off the response.
   scheduleOrderNotifications(c.executionCtx, c.env, application, auth.user);
   return c.redirect("/apply?submitted=1", 303);
