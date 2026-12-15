@@ -92,7 +92,7 @@ curl -sS -G -H "Authorization: Bearer $BOT_API_KEY" \
 
 ## GET /bot/conversations/:lineUserId
 
-최근 메시지 50건(오래된 순), 양방향, 연결된 주문, `can_push` 입니다. `:lineUserId` 는 `U` 와 16진수 32자입니다.
+최근 메시지 50건(오래된 순), 양방향, 연결된 주문, `can_push` 입니다. `:lineUserId` 는 `U` 와 16진수 32자입니다. 사진이 있으면 `url` 은 15분짜리 서명 주소입니다. 주문이 아직 연결되지 않아도 그 주소로 이미지를 엽니다.
 
 ```bash
 curl -sS -H "Authorization: Bearer $BOT_API_KEY" \

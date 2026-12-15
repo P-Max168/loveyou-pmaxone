@@ -58,6 +58,11 @@ export async function claimLineEvent(db: D1Database, eventId: string): Promise<b
   }
 }
 
+/** Drop a receipt when storing the event failed, so a replay can try again. */
+export async function releaseLineEvent(db: D1Database, eventId: string): Promise<void> {
+  await db.prepare("DELETE FROM line_event_receipts WHERE event_id = ?").bind(eventId).run();
+}
+
 export async function findLineLoginUser(db: D1Database, sub: string): Promise<{ id: string } | null> {
   return db
     .prepare("SELECT id FROM users WHERE provider = 'line' AND provider_user_id = ?")

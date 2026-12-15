@@ -116,6 +116,21 @@ botApp.get("/conversations/:lineUserId", async (c) => {
   if (!LINE_USER_ID.test(lineUserId)) return c.json({ ok: false, error: "bad_line_user_id" }, 400);
   const contact = await getLineContact(c.env.DB, lineUserId);
   const messages = await listLineMessages(c.env.DB, lineUserId, 50);
+  const listed = [];
+  for (const message of messages) {
+    const path =
+      message.photo_id && c.env.SESSION_SECRET ? await signedPhotoPath(c.env.SESSION_SECRET, message.photo_id) : null;
+    listed.push({
+      id: message.id,
+      direction: message.direction,
+      event_type: message.event_type,
+      message_type: message.message_type,
+      text: message.text,
+      photo_id: message.photo_id,
+      url: path ? absolute(c, path) : null,
+      created_at: message.created_at,
+    });
+  }
   let order: Record<string, unknown> | null = null;
   if (contact?.applicationId) {
     const row = await getApplication(c.env.DB, contact.applicationId);
@@ -133,15 +148,7 @@ botApp.get("/conversations/:lineUserId", async (c) => {
     line_user_id: lineUserId,
     can_push: contact?.canPush ?? false,
     order,
-    messages: messages.map((message) => ({
-      id: message.id,
-      direction: message.direction,
-      event_type: message.event_type,
-      message_type: message.message_type,
-      text: message.text,
-      photo_id: message.photo_id,
-      created_at: message.created_at,
-    })),
+    messages: listed,
   });
 });
 
