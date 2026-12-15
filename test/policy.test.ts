@@ -43,6 +43,18 @@ describe("policy page", () => {
     }
   });
 
+  it("never writes a 'from' price anywhere in the price copy of any language", () => {
+    const keys = ["hero_chip", "price_frame", "terms_price_b", "price_row_base", "calc_base", "policy_r4_t", "policy_r4_b", "policy_r5_t", "policy_r5_b"] as const;
+    const vars = { price: "100 baht", p8: "100", p16: "200", p24: "300", p32: "400", anim8: "500", animStep: "200", langFee: "50", revFee: "100", fee: 100, included: 2 };
+    for (const lang of langs) {
+      for (const key of keys) {
+        expect(t(lang, key, vars), lang + "." + key).not.toMatch(/부터|\bfrom\b|starting|starts at|เริ่มที่|ตั้งต้น|ตั้งแต่|เริ่ม 8/i);
+      }
+    }
+    expect(t("th", "hero_chip", vars)).toBe("8 ชิ้น 100 baht!");
+    expect(t("en", "hero_chip", vars)).toBe("8 stickers for 100 baht!");
+  });
+
   it("takes every number from pricing.ts so it matches the order form", () => {
     const html = policyPage({ ...pageOpts, lang: "en", path: "/policy" });
     for (const count of [8, 16, 24, 32] as const) {
@@ -66,6 +78,23 @@ describe("policy page", () => {
     expect(html).toContain('<a href="/policy">');
     const th = await worker.fetch(new Request("https://loveyou.pmaxone.com/policy"), {} as Env, {} as ExecutionContext);
     expect(await th.text()).toContain('<html lang="th">');
+  });
+
+  it("switches language on /policy: device language, Thai fallback, and a remembered manual choice", async () => {
+    const get = (path: string, headers: Record<string, string> = {}) =>
+      worker.fetch(new Request("https://loveyou.pmaxone.com" + path, { headers }), {} as Env, {} as ExecutionContext);
+    const htmlLang = async (res: Response) => ((await res.text()).match(/<html lang="(\w+)"/) ?? [])[1];
+    expect(await htmlLang(await get("/policy", { "accept-language": "en-US,en;q=0.9" }))).toBe("en");
+    expect(await htmlLang(await get("/policy", { "accept-language": "ko-KR" }))).toBe("ko");
+    expect(await htmlLang(await get("/policy", { "accept-language": "th-TH" }))).toBe("th");
+    expect(await htmlLang(await get("/policy", { "accept-language": "ja-JP" }))).toBe("th");
+    expect(await htmlLang(await get("/policy"))).toBe("th");
+    const picked = await get("/policy?lang=en", { "accept-language": "ko-KR" });
+    expect(picked.headers.getSetCookie().some((cookie) => cookie.startsWith("lang=en"))).toBe(true);
+    const text = await picked.text();
+    expect(text).toContain('<html lang="en">');
+    expect(text).toContain("8 stickers for 100 baht!");
+    expect(await htmlLang(await get("/policy", { "accept-language": "ko-KR", cookie: "lang=th" }))).toBe("th");
   });
 });
 

@@ -3,7 +3,7 @@
  * Bump this date whenever the wording or the five rules change.
  * It is stored with every order next to the time the customer agreed.
  */
-export const POLICY_VERSION = "2026-12-15";
+export const POLICY_VERSION = "2026-12-16";
 
 /** Every box on the order form. consent_policy is the box that links to /policy. */
 export const CONSENT_FIELDS = [
