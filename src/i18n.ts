@@ -2,7 +2,7 @@ import type { Status } from "./status.ts";
 
 export type Lang = "ko" | "th" | "en";
 
-/** Visitors with no language cookie see Thai. */
+/** Used when the visitor has no saved choice and Accept-Language matches nothing we ship. */
 export const DEFAULT_LANG: Lang = "th";
 
 const ko = {
@@ -858,6 +858,52 @@ const dictionaries: Record<Lang, Record<Key, string>> = { ko, th, en };
 
 export function isLang(value: string | undefined | null): value is Lang {
   return value === "ko" || value === "th" || value === "en";
+}
+
+/**
+ * Language for this request.
+ * A manual choice (`?lang=` or the `lang` cookie the switcher sets) always wins.
+ * Otherwise the first supported primary subtag in Accept-Language is used
+ * (`ko-KR` → `ko`). Anything else, including a missing header, is Thai.
+ */
+export function resolveLang(input: {
+  query?: string | null;
+  cookie?: string | null;
+  acceptLanguage?: string | null;
+}): Lang {
+  if (isLang(input.query)) return input.query;
+  if (isLang(input.cookie)) return input.cookie;
+  return matchAcceptLanguage(input.acceptLanguage);
+}
+
+/** First supported primary subtag in an Accept-Language header, else Thai. */
+export function matchAcceptLanguage(header: string | null | undefined): Lang {
+  if (!header) return DEFAULT_LANG;
+  const ranges: { tag: string; q: number }[] = [];
+  for (const part of header.split(",")) {
+    const [rawTag, ...params] = part.split(";");
+    const tag = rawTag.trim().toLowerCase();
+    if (!tag || tag === "*") continue;
+    let q = 1;
+    let sawQ = false;
+    for (const param of params) {
+      const eq = param.indexOf("=");
+      if (eq === -1) continue;
+      if (param.slice(0, eq).trim().toLowerCase() !== "q") continue;
+      sawQ = true;
+      q = Number(param.slice(eq + 1).trim());
+    }
+    if (sawQ && !Number.isFinite(q)) continue;
+    if (q <= 0) continue;
+    if (q > 1) q = 1;
+    ranges.push({ tag, q });
+  }
+  ranges.sort((a, b) => b.q - a.q);
+  for (const range of ranges) {
+    const primary = range.tag.replaceAll("_", "-").split("-")[0];
+    if (isLang(primary)) return primary;
+  }
+  return DEFAULT_LANG;
 }
 
 export function t(lang: Lang, key: Key, vars?: Record<string, string | number>): string {

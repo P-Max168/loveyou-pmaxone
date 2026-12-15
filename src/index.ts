@@ -24,7 +24,7 @@ import {
   type UserRow,
 } from "./db.ts";
 import { cookiePair, isAssetPath, LANG_COOKIE, OAUTH_COOKIE, OAUTH_SECONDS, publicBase, readCookie, safeNext, SESSION_COOKIE, SESSION_SECONDS } from "./http.ts";
-import { DEFAULT_LANG, isLang, t, type Lang } from "./i18n.ts";
+import { DEFAULT_LANG, isLang, resolveLang, t, type Lang } from "./i18n.ts";
 import { log } from "./log.ts";
 import { signedPhotoPath, photoSignatureOk } from "./media.ts";
 import { googleAuthorizeUrl, googleProfile, lineAuthorizeUrl, lineProfile } from "./oauth.ts";
@@ -51,13 +51,16 @@ const app = new Hono<AppEnv>();
 
 app.use("*", async (c, next) => {
   if (isAssetPath(c.req.path)) return c.env.ASSETS.fetch(c.req.raw);
-  c.set("lang", DEFAULT_LANG);
   c.set("user", null);
   c.set("session", null);
   c.set("isAdmin", false);
   const queryLang = c.req.query("lang");
   const cookieLang = readCookie(c.req.header("cookie"), LANG_COOKIE);
-  const lang = isLang(queryLang) ? queryLang : isLang(cookieLang) ? cookieLang : DEFAULT_LANG;
+  const lang = resolveLang({
+    query: queryLang,
+    cookie: cookieLang,
+    acceptLanguage: c.req.header("accept-language"),
+  });
   c.set("lang", lang);
   const token = readCookie(c.req.header("cookie"), SESSION_COOKIE);
   if (token && c.env.SESSION_SECRET) {
@@ -97,6 +100,10 @@ app.use("*", async (c, next) => {
     "content-security-policy":
       "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
   };
+  if ((c.res.headers.get("content-type") ?? "").includes("text/html")) {
+    c.header("Content-Language", lang);
+    c.header("Vary", "Accept-Language, Cookie");
+  }
   for (const [key, value] of Object.entries(headers)) c.header(key, value);
 });
 
