@@ -241,6 +241,8 @@ LINE_NOTIFY_CHANNEL_ID=... LINE_NOTIFY_CHANNEL_SECRET=... ADMIN_NOTIFY_LINE_USER
 
 실제로 한 통을 보내려면 같은 명령에 `--send`를 붙입니다. 그때 stateless 토큰을 하나 발급해서 보냅니다. 주문은 만들어지지 않고, long-lived 토큰도 다시 발급하지 않습니다. 휴대폰에 `[LoveYou] LINE 알림 테스트`가 오면 수신 ID와 채널 시크릿이 맞은 것입니다.
 
+관리자로 `/admin`에 들어가면 **테스트 알림** 버튼이 있습니다. 주문을 만들지 않고 `[LoveYou] 테스트` 메시지를 `ADMIN_NOTIFY_LINE_USER_IDS`로 한 번 보냅니다. 본문에 주문이 아니라고 적혀 있습니다. 화면에는 LINE API 상태 코드가 나옵니다. 같은 동작은 `POST /bot/notify-test`입니다. 토큰은 주문 알림과 같이 stateless 발급을 씁니다.
+
 ## 11. 주문 비서 봇
 
 소유자의 외부 비서가 새 주문과 @499ojibh 1:1 상담을 처리합니다. 채널 웹훅 URL은 그대로 `pmaxlab-oa-translator`에 둡니다. loveyou로 옮기지 않습니다. 번역 Worker가 받은 원본을 여기로 넘깁니다.

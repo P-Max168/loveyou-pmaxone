@@ -118,6 +118,7 @@ p { margin: 0 0 0.8rem; }
 .btn-primary { background: var(--rose); color: white; box-shadow: 0 10px 24px rgba(225, 29, 72, 0.25); }
 .btn-primary:hover { background: var(--rose-deep); }
 .btn-ghost { background: white; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.notify-test { margin-top: 12px; }
 .btn-line { background: var(--green); color: white; }
 .btn-line:hover { background: var(--green-deep); }
 .btn-google { background: white; color: var(--ink); box-shadow: inset 0 0 0 1.5px #dadce0; }

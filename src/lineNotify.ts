@@ -125,7 +125,7 @@ async function lineErrorDetail(response: Response, token: string): Promise<strin
   }
 }
 
-async function pushOne(token: string, to: string, text: string, applicationId: string): Promise<void> {
+async function pushOne(token: string, to: string, text: string, applicationId: string): Promise<number | null> {
   try {
     const response = await fetch(LINE_PUSH_ENDPOINT, {
       method: "POST",
@@ -139,20 +139,76 @@ async function pushOne(token: string, to: string, text: string, applicationId: s
       }),
       signal: AbortSignal.timeout(5000),
     });
+    const status = response.status;
     if (!response.ok) {
       const detail = await lineErrorDetail(response, token);
-      log("error", "line_notify_rejected", { status: response.status, applicationId, to, detail });
-      return;
+      log("error", "line_notify_rejected", { status, applicationId, to, detail });
+      return status;
     }
     await response.body?.cancel();
     log("info", "line_notify_sent", { applicationId, to });
+    return status;
   } catch (error) {
     log("error", "line_notify_failed", {
       applicationId,
       to,
       name: error instanceof Error ? error.name : "Error",
     });
+    return null;
   }
+}
+
+/** Korean, and obviously not a real order. The first line is the label the owner looks for. */
+export function buildTestNotice(now: Date): string {
+  return [
+    "[LoveYou] 테스트",
+    "이 메시지는 주문이 아닙니다.",
+    "알림 발송만 확인하는 테스트입니다.",
+    `시각: ${formatBangkok(now)}`,
+  ].join("\n");
+}
+
+export type TestPushResult = {
+  ok: boolean;
+  error: "unset" | "incomplete" | "mint_failed" | "no_recipients" | null;
+  tokenStatus: number | null;
+  results: { lineUserId: string; status: number | null }[];
+};
+
+/** One labelled test push per ADMIN_NOTIFY_LINE_USER_IDS entry. Returns each LINE HTTP status. */
+export async function pushLineTestNotice(env: Env, now: Date = new Date()): Promise<TestPushResult> {
+  const access = await resolveNotifyAccessToken(env, now.getTime());
+  const parsed = parseLineUserIds(env.ADMIN_NOTIFY_LINE_USER_IDS);
+  if (!access.ok && access.reason === "mint_failed") {
+    log("error", "line_notify_token_failed", { applicationId: "notify-test", status: access.status });
+    return { ok: false, error: "mint_failed", tokenStatus: access.status, results: [] };
+  }
+  const credentialsUnset = !access.ok && access.reason === "unset";
+  const noList = parsed.valid.length === 0 && parsed.invalid === 0;
+  if (credentialsUnset && noList) {
+    return { ok: false, error: "unset", tokenStatus: null, results: [] };
+  }
+  if (!access.ok) {
+    return { ok: false, error: access.reason === "unset" ? "unset" : "incomplete", tokenStatus: access.status, results: [] };
+  }
+  if (parsed.valid.length === 0) {
+    return { ok: false, error: "no_recipients", tokenStatus: null, results: [] };
+  }
+  const text = buildTestNotice(now);
+  const results: TestPushResult["results"] = [];
+  for (const to of parsed.valid) {
+    const status = await pushOne(access.token, to, text, "notify-test");
+    results.push({ lineUserId: to, status });
+  }
+  return { ok: results.every((item) => item.status === 200), error: null, tokenStatus: null, results };
+}
+
+/** Safe query value for the admin banner. Never echoes a raw LINE body. */
+export function notifyLineQuery(result: TestPushResult): string {
+  if (result.error === "mint_failed") return "token";
+  if (result.error === "no_recipients" || result.error === "incomplete") return "recipients";
+  if (result.error === "unset" || result.results.length === 0) return "unset";
+  return result.results.map((item) => (item.status === null ? "0" : String(item.status))).join(",");
 }
 
 /**

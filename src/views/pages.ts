@@ -274,6 +274,21 @@ export function applyPage(opts: {
   return shell({ ...opts, title: t(lang, "apply_title"), body });
 }
 
+const NOTIFY_LINE = /^(unset|token|recipients|[0-9]{1,3}(,[0-9]{1,3})*)$/;
+
+function notifyBanner(lang: Lang, notice: string | null, line: string | null): string {
+  if (notice === "notify_csrf") return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_csrf"))}</p>`;
+  if (notice !== "notify") return "";
+  const value = line && NOTIFY_LINE.test(line) ? line : "";
+  if (value === "unset") return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_unset"))}</p>`;
+  if (value === "token") return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_token"))}</p>`;
+  if (value === "recipients" || !value) return `<p class="banner banner-bad">${esc(t(lang, "admin_notify_recipients"))}</p>`;
+  const ok = value.split(",").every((status) => status === "200");
+  const key = ok ? "admin_notify_ok" : "admin_notify_bad";
+  const kind = ok ? "banner-ok" : "banner-bad";
+  return `<p class="banner ${kind}">${esc(t(lang, key, { status: value }))}</p>`;
+}
+
 function check(name: string, label: string): string {
   return `<label class="check"><input type="checkbox" name="${name}" value="1"><span>${esc(label)}</span></label>`;
 }
@@ -293,6 +308,7 @@ export function adminListPage(opts: {
   rows: ApplicationRow[];
   filters: { status: string; characterType: string; q: string };
   notice: string | null;
+  notifyLine?: string | null;
 }): string {
   const { lang } = opts;
   const statusOptions = ["", ...Object.keys(STATUS_KO)]
@@ -330,12 +346,17 @@ export function adminListPage(opts: {
     <h1>${esc(t(lang, "admin_title"))}</h1>
     <p class="note">${esc(t(lang, "admin_lead"))}</p>
     ${saved}
+    ${notifyBanner(lang, opts.notice, opts.notifyLine ?? null)}
     <form class="filters card" method="get" action="/admin">
       <label class="field">${esc(t(lang, "admin_search"))}<input type="search" name="q" value="${esc(opts.filters.q)}" placeholder="${esc(t(lang, "admin_search_ph"))}"></label>
       <label class="field">${esc(t(lang, "admin_status"))}<select name="status">${statusOptions}</select></label>
       <label class="field">${esc(t(lang, "admin_type"))}<select name="type">${typeOptions}</select></label>
       <button class="btn btn-primary" type="submit">${esc(t(lang, "admin_filter"))}</button>
       <a class="btn btn-ghost" href="${esc(exportUrl)}">${esc(t(lang, "admin_export"))}</a>
+    </form>
+    <form class="notify-test" method="post" action="/admin/notify-test">
+      <input type="hidden" name="csrf" value="${esc(opts.csrf)}">
+      <button class="btn btn-ghost" type="submit">${esc(t(lang, "admin_notify_test"))}</button>
     </form>
     ${cards}
   </div></section>`;

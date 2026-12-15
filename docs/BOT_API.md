@@ -99,6 +99,18 @@ curl -sS -H "Authorization: Bearer $BOT_API_KEY" \
   "$BASE/bot/conversations/U0123456789abcdef0123456789abcdef"
 ```
 
+## POST /bot/notify-test
+
+주문을 만들지 않고, 관리자 알림과 같은 토큰으로 `ADMIN_NOTIFY_LINE_USER_IDS`에 `[LoveYou] 테스트` 메시지를 한 통씩 보냅니다. 본문에는 주문이 아니라고 적혀 있습니다. `results[].status`가 LINE API 상태 코드입니다. 모두 200이면 `ok`는 true입니다.
+
+```bash
+curl -sS -X POST -H "Authorization: Bearer $BOT_API_KEY" "$BASE/bot/notify-test"
+```
+
+```json
+{ "ok": true, "error": null, "token_status": null, "results": [{ "line_user_id": "U0123456789abcdef0123456789abcdef", "status": 200 }] }
+```
+
 ## POST /bot/line/send
 
 공식 계정을 친구 추가했거나 1:1 메시지를 보낸 userId에게만 보냅니다. 그 전에는 403 `{ "ok": false, "error": "not_a_friend" }` 이고 LINE으로 나가지 않습니다. 한 번에 1~5개. 텍스트는 5000자 이하. 이미지 URL은 https만 허용합니다. 발송에 성공하면 D1에 발신 기록으로 남습니다.

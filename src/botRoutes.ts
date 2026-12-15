@@ -15,7 +15,8 @@ import {
   listLineMessages,
   setOrderStatus,
 } from "./lineChat.ts";
-import { LINE_USER_ID } from "./lineNotify.ts";
+import { LINE_USER_ID, pushLineTestNotice } from "./lineNotify.ts";
+import { rangedR2Response } from "./range.ts";
 import { log } from "./log.ts";
 import { assetSignatureOk, signedAssetPath, signedPhotoPath } from "./media.ts";
 import { sniffImage } from "./photos.ts";
@@ -144,6 +145,21 @@ botApp.get("/conversations/:lineUserId", async (c) => {
   });
 });
 
+botApp.post("/notify-test", async (c) => {
+  const result = await pushLineTestNotice(c.env);
+  const body = {
+    ok: result.ok,
+    error: result.error,
+    token_status: result.tokenStatus,
+    results: result.results.map((item) => ({ line_user_id: item.lineUserId, status: item.status })),
+  };
+  if (result.ok) return c.json(body);
+  if (result.error === "unset" || result.error === "no_recipients" || result.error === "incomplete") {
+    return c.json(body, 409);
+  }
+  return c.json(body, 502);
+});
+
 botApp.post("/line/send", async (c) => {
   let body: unknown;
   try {
@@ -229,7 +245,7 @@ botApp.post("/orders/:id/assets", async (c) => {
 
 export async function serveBotAsset(c: {
   env: Env;
-  req: { param: (name: string) => string; query: (name: string) => string | undefined };
+  req: { raw: Request; param: (name: string) => string; query: (name: string) => string | undefined };
 }): Promise<Response> {
   const id = c.req.param("id");
   const secret = c.env.SESSION_SECRET ?? "";
@@ -237,15 +253,13 @@ export async function serveBotAsset(c: {
   if (!ok) return new Response(null, { status: 404 });
   const asset = await getBotAsset(c.env.DB, id);
   if (!asset || asset.content_type !== "image/png") return new Response(null, { status: 404 });
-  const object = await c.env.PHOTOS.get(asset.r2_key);
-  if (!object) return new Response(null, { status: 404 });
-  const headers = new Headers();
-  headers.set("content-type", "image/png");
-  headers.set("x-content-type-options", "nosniff");
-  headers.set("cache-control", "public, max-age=600");
-  headers.set("content-disposition", 'inline; filename="draft.png"');
-  if (object.size) headers.set("content-length", String(object.size));
-  return new Response(object.body, { headers });
+  const ranged = await rangedR2Response(c.env.PHOTOS, asset.r2_key, c.req.raw, {
+    contentType: "image/png",
+    disposition: 'inline; filename="draft.png"',
+    cacheControl: "public, max-age=600",
+  });
+  if (!ranged) return new Response(null, { status: 404 });
+  return ranged;
 }
 
 function rateLimited(c: Context<BotEnv>): Response {
