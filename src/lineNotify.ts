@@ -1,4 +1,5 @@
 import type { NewApplication, UserRow } from "./db.ts";
+import { resolveNotifyAccessToken } from "./lineToken.ts";
 import { log } from "./log.ts";
 
 /** Messaging API push. One recipient per request. */
@@ -156,8 +157,10 @@ async function pushOne(token: string, to: string, text: string, applicationId: s
 
 /**
  * Push a Korean order notice to each admin LINE user id.
- * Never throws. Does not read ADMIN_LINE_USER_IDS: that list is the LINE Login
- * id, which matches this official account only when both channels share a provider.
+ * Never throws. A fixed channel access token wins. Otherwise a stateless
+ * token is minted from the channel id and secret. Does not read
+ * ADMIN_LINE_USER_IDS: that list is the LINE Login id, which matches this
+ * official account only when both channels share a provider.
  */
 export async function pushLineOrderNotice(
   env: Env,
@@ -166,16 +169,24 @@ export async function pushLineOrderNotice(
   now: Date = new Date(),
 ): Promise<void> {
   try {
-    const token = env.LINE_NOTIFY_CHANNEL_ACCESS_TOKEN?.trim() ?? "";
+    const access = await resolveNotifyAccessToken(env, now.getTime());
     const parsed = parseLineUserIds(env.ADMIN_NOTIFY_LINE_USER_IDS);
-    if (!token && parsed.valid.length === 0 && parsed.invalid === 0) {
+    if (!access.ok && access.reason === "mint_failed") {
+      log("error", "line_notify_token_failed", { applicationId: app.id, status: access.status });
+      return;
+    }
+    const credentialsUnset = !access.ok && access.reason === "unset";
+    const noList = parsed.valid.length === 0 && parsed.invalid === 0;
+    if (credentialsUnset && noList) {
       log("warn", "line_notify_skipped", { reason: "unset", applicationId: app.id });
       return;
     }
-    if (!token || parsed.valid.length === 0) {
+    if (!access.ok || parsed.valid.length === 0) {
       log("warn", "line_notify_skipped", {
         reason: "incomplete",
-        hasToken: Boolean(token),
+        hasStaticToken: Boolean(env.LINE_NOTIFY_CHANNEL_ACCESS_TOKEN?.trim()),
+        hasChannelId: Boolean(env.LINE_NOTIFY_CHANNEL_ID?.trim()),
+        hasChannelSecret: Boolean(env.LINE_NOTIFY_CHANNEL_SECRET?.trim()),
         recipientCount: parsed.valid.length,
         invalidCount: parsed.invalid,
         applicationId: app.id,
@@ -196,7 +207,7 @@ export async function pushLineOrderNotice(
       adminBaseUrl: env.PUBLIC_BASE_URL,
     });
     for (const to of parsed.valid) {
-      await pushOne(token, to, text, app.id);
+      await pushOne(access.token, to, text, app.id);
     }
   } catch (error) {
     log("error", "line_notify_failed", {

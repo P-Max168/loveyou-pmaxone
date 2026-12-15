@@ -10,6 +10,12 @@ import {
   parseLineUserIds,
   pushLineOrderNotice,
 } from "../src/lineNotify.ts";
+import {
+  clearLineNotifyTokenCache,
+  LINE_TOKEN_ENDPOINT,
+  LINE_TOKEN_REFRESH_SKEW_MS,
+  resolveNotifyAccessToken,
+} from "../src/lineToken.ts";
 import { scheduleOrderNotifications } from "../src/notify.ts";
 
 const TOKEN = "super-secret-token-xyz";
@@ -68,6 +74,7 @@ function captureConsole(): string[] {
 }
 
 afterEach(() => {
+  clearLineNotifyTokenCache();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -196,6 +203,131 @@ describe("LINE push", () => {
   });
 });
 
+describe("stateless channel token", () => {
+  const channelId = "1234567890";
+  const channelSecret = "channel-secret-value";
+  const minted = "minted-stateless-token";
+
+  function statelessEnv(extra: Partial<Env> = {}): Env {
+    return notifyEnv({
+      LINE_NOTIFY_CHANNEL_ACCESS_TOKEN: undefined,
+      LINE_NOTIFY_CHANNEL_ID: channelId,
+      LINE_NOTIFY_CHANNEL_SECRET: channelSecret,
+      ...extra,
+    });
+  }
+
+  it("mints once, caches until near expiry, and uses the minted token on the push", async () => {
+    const calls: Call[] = [];
+    const logs = captureConsole();
+    vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      if (String(url) === LINE_TOKEN_ENDPOINT) {
+        return new Response(JSON.stringify({ token_type: "Bearer", access_token: minted, expires_in: 900 }), {
+          status: 200,
+        });
+      }
+      return new Response("{}", { status: 200 });
+    });
+    const started = WHEN.getTime();
+    await pushLineOrderNotice(statelessEnv(), app, user, WHEN);
+    await pushLineOrderNotice(statelessEnv(), app, user, new Date(started + 800_000));
+    const tokenCalls = calls.filter((call) => call.url === LINE_TOKEN_ENDPOINT);
+    expect(tokenCalls).toHaveLength(1);
+    const form = new URLSearchParams(String(tokenCalls[0]?.init?.body));
+    expect(form.get("grant_type")).toBe("client_credentials");
+    expect(form.get("client_id")).toBe(channelId);
+    expect(form.get("client_secret")).toBe(channelSecret);
+    expect(new Headers(tokenCalls[0]?.init?.headers).get("content-type")).toBe("application/x-www-form-urlencoded");
+    const pushes = calls.filter((call) => call.url === LINE_PUSH_ENDPOINT);
+    expect(pushes).toHaveLength(2);
+    expect(new Headers(pushes[0]?.init?.headers).get("authorization")).toBe(`Bearer ${minted}`);
+    expect(logs.join("\n")).not.toContain(channelSecret);
+    expect(logs.join("\n")).not.toContain(minted);
+
+    await pushLineOrderNotice(
+      statelessEnv(),
+      app,
+      user,
+      new Date(started + 900_000 - LINE_TOKEN_REFRESH_SKEW_MS),
+    );
+    expect(calls.filter((call) => call.url === LINE_TOKEN_ENDPOINT)).toHaveLength(2);
+  });
+
+  it("keeps a fixed token and does not call the token endpoint", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      urls.push(String(url));
+      return new Response("{}", { status: 200 });
+    });
+    await pushLineOrderNotice(
+      statelessEnv({ LINE_NOTIFY_CHANNEL_ACCESS_TOKEN: TOKEN }),
+      app,
+      user,
+      WHEN,
+    );
+    expect(urls).toEqual([LINE_PUSH_ENDPOINT]);
+  });
+
+  it("shares one in-flight mint", async () => {
+    let tokenCalls = 0;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      if (String(url) === LINE_TOKEN_ENDPOINT) {
+        tokenCalls += 1;
+        await gate;
+        return new Response(JSON.stringify({ access_token: minted, expires_in: 900 }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    });
+    const env = statelessEnv();
+    const first = resolveNotifyAccessToken(env, WHEN.getTime());
+    const second = resolveNotifyAccessToken(env, WHEN.getTime());
+    release();
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { ok: true, token: minted, via: "stateless" },
+      { ok: true, token: minted, via: "stateless" },
+    ]);
+    expect(tokenCalls).toBe(1);
+  });
+
+  it("does not push or log the secret when minting fails", async () => {
+    const urls: string[] = [];
+    const logs = captureConsole();
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ error: "invalid_client", error_description: channelSecret }), { status: 401 });
+    });
+    await expect(pushLineOrderNotice(statelessEnv(), app, user, WHEN)).resolves.toBeUndefined();
+    expect(urls).toEqual([LINE_TOKEN_ENDPOINT]);
+    const joined = logs.join("\n");
+    expect(joined).toContain("line_token_mint_failed");
+    expect(joined).toContain("line_notify_token_failed");
+    expect(joined).not.toContain(channelSecret);
+    expect(joined).not.toContain(minted);
+  });
+
+  it("skips when only the channel id is set", async () => {
+    const urls: string[] = [];
+    const logs = captureConsole();
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      urls.push(String(url));
+      return new Response("{}", { status: 200 });
+    });
+    await pushLineOrderNotice(
+      statelessEnv({ LINE_NOTIFY_CHANNEL_SECRET: undefined }),
+      app,
+      user,
+      WHEN,
+    );
+    expect(urls).toEqual([]);
+    expect(logs.join("\n")).toContain("line_notify_skipped");
+  });
+});
+
 describe("order notifications", () => {
   it("sends the signed webhook and the LINE push, and a LINE failure does not reject", async () => {
     const calls: Call[] = [];
@@ -302,6 +434,7 @@ describe("deploy secrets stay optional", () => {
 
     const workflow = readFileSync(".github/workflows/deploy.yml", "utf8");
     expect(workflow).toContain("LINE_NOTIFY_CHANNEL_ACCESS_TOKEN");
+    expect(workflow).toContain("LINE_NOTIFY_CHANNEL_ID");
     expect(workflow).toContain("LINE_NOTIFY_CHANNEL_SECRET");
     expect(workflow).toContain("ADMIN_NOTIFY_LINE_USER_IDS");
     expect(workflow).toContain("ADMIN_LINE_USER_IDS");
@@ -356,5 +489,34 @@ describe("dry-run script", () => {
     expect(bad.status).toBe(1);
     expect(`${bad.stdout}${bad.stderr}`).not.toContain(TOKEN);
     expect(bad.stderr).toContain("값은 출력하지 않습니다");
+  });
+
+  it("recommends a stateless token and warns against the translator token and webhook", () => {
+    const secret = "channel-secret-value";
+    const result = spawnSync(process.execPath, ["scripts/line-notify-dry-run.mjs"], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        LINE_NOTIFY_CHANNEL_ACCESS_TOKEN: "",
+        LINE_NOTIFY_CHANNEL_ID: "1234567890",
+        LINE_NOTIFY_CHANNEL_SECRET: secret,
+        ADMIN_NOTIFY_LINE_USER_IDS: OWNER,
+      },
+      encoding: "utf8",
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("15분짜리 stateless 토큰");
+    expect(result.stdout).toContain("드라이런입니다");
+    expect(output).toContain("다시 발급하지 마세요");
+    expect(output).toContain("pmaxlab-oa-translator");
+    expect(output).toContain("웹훅 URL을 loveyou 로 바꾸지 마세요");
+    expect(output).not.toContain(secret);
+
+    const setup = readFileSync("docs/SETUP.md", "utf8");
+    expect(setup).toContain("https://api.line.me/oauth2/v3/token");
+    expect(setup).toContain("다시 발급하지 마세요");
+    expect(setup).toContain("웹훅 URL을 바꾸지 마세요");
+    expect(setup).not.toContain("Webhook URL을 `https://loveyou.pmaxone.com/line/webhook` 으로 둡니다");
   });
 });

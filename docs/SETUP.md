@@ -70,11 +70,12 @@ loveyou.pmaxone.com 을 Cloudflare Workers로 띄우는 순서입니다. 시크�
 
 둘 다 있을 때만 신규 신청 후 `application.created` JSON을 POST합니다. 헤더는 `X-Loveyou-Timestamp`(unix 초)와 `X-Loveyou-Signature: sha256=<hex>`입니다. 서명은 `HMAC-SHA256(WEBHOOK_SECRET, timestamp + "." + rawBody)`입니다. 받는 쪽은 시각 차이가 5분을 넘으면 거절하는 것을 권합니다. 본문에는 신청 내용과 계정 식별자가 들어 갑니다. 사진 파일은 포함하지 않습니다. 이 웹훅은 LINE 푸시와 따로 동작합니다. 둘 중 하나만 켜도 됩니다.
 
-- `LINE_NOTIFY_CHANNEL_ACCESS_TOKEN`
-- `LINE_NOTIFY_CHANNEL_SECRET`
+- `LINE_NOTIFY_CHANNEL_ID` (권장. 시크릿과 짝)
+- `LINE_NOTIFY_CHANNEL_SECRET` (권장. 채널 ID와 짝)
+- `LINE_NOTIFY_CHANNEL_ACCESS_TOKEN` (대안. 값이 있으면 이 토큰만 사용)
 - `ADMIN_NOTIFY_LINE_USER_IDS`
 
-이 세 이름은 새 주문을 관리자 LINE으로 알릴 때 씁니다. **선택**입니다. 비어 있으면 알림만 건너뛰고 경고 로그만 남깁니다. 신청 저장은 실패하지 않습니다. `wrangler.toml`의 `[secrets] required`에 넣지 않습니다. 배포 필수 검사를 느슨하게 만들지도 않습니다. 넣는 방법과 수신 userId를 찾는 방법은 10절입니다.
+이 이름들은 새 주문을 관리자 LINE으로 알릴 때 씁니다. **선택**입니다. 비어 있으면 알림만 건너뛰고 경고 로그만 남깁니다. 신청 저장은 실패하지 않습니다. `wrangler.toml`의 `[secrets] required`에 넣지 않습니다. 배포 필수 검사는 그대로입니다. 넣는 방법과 수신 userId를 찾는 방법은 10절입니다.
 
 로컬은 `.dev.vars.example`을 `.dev.vars`로 복사해 채웁니다. `.dev.vars`는 git에 올리지 않습니다.
 
@@ -109,11 +110,12 @@ Worker로 넘길 시크릿도 같은 저장소 시크릿으로 넣을 수 있습
 - `PAYMENT_PROMPTPAY_ID`
 - `WEBHOOK_URL`
 - `WEBHOOK_SECRET`
-- `LINE_NOTIFY_CHANNEL_ACCESS_TOKEN` (선택. 비어 있으면 건너뜀)
+- `LINE_NOTIFY_CHANNEL_ID` (선택. 비어 있으면 건너뜀)
 - `LINE_NOTIFY_CHANNEL_SECRET` (선택. 비어 있으면 건너뜀)
+- `LINE_NOTIFY_CHANNEL_ACCESS_TOKEN` (선택. 비어 있으면 건너뜀)
 - `ADMIN_NOTIFY_LINE_USER_IDS` (선택. 비어 있으면 건너뜀)
 
-LINE 알림 세 이름은 동기화 목록에만 있습니다. GitHub 시크릿이 비어 있으면 Worker에 넣지 않고 넘어갑니다. `[secrets] required`에는 없어서, 이 값이 없어도 `wrangler deploy`의 필수 시크릿 검사는 이 이름 때문에 실패하지 않습니다. `ADMIN_EMAILS`와 `ADMIN_LINE_USER_IDS`는 여전히 필수입니다.
+LINE 알림 시크릿은 동기화 목록에만 있습니다. GitHub 시크릿이 비어 있으면 Worker에 넣지 않고 넘어갑니다. `[secrets] required`에는 없어서, 이 값이 없어도 `wrangler deploy`의 필수 시크릿 검사는 이 이름 때문에 실패하지 않습니다. `ADMIN_EMAILS`와 `ADMIN_LINE_USER_IDS`는 여전히 필수입니다.
 
 시크릿을 넣은 뒤에는 `main`에 푸시하거나, 수동으로 Deploy를 실행합니다.
 
@@ -188,13 +190,18 @@ npx wrangler dev
 
 ### 시크릿
 
-값은 git과 이 문서에 적지 않습니다. 이름만 적습니다.
+값은 git과 이 문서에 적지 않습니다. 이름만 적습니다. 권장은 채널 ID와 채널 시크릿입니다.
 
-- `LINE_NOTIFY_CHANNEL_ACCESS_TOKEN`: @499ojibh **Messaging API 채널**의 channel access token 입니다. LINE Login 채널의 시크릿이나 채널 ID가 아닙니다.
-- `ADMIN_NOTIFY_LINE_USER_IDS`: 알림을 받을 LINE userId. 쉼표로 여러 명을 넣을 수 있습니다. 이 공식 계정이 보는 userId여야 합니다.
-- `LINE_NOTIFY_CHANNEL_SECRET`: 같은 Messaging API 채널의 Channel secret. 수신 userId를 로그로 찾을 때만 필요합니다. 푸시 자체에는 토큰과 수신 목록만 있으면 됩니다.
+주문을 보낼 때마다 `POST https://api.line.me/oauth2/v3/token` 으로 15분짜리 stateless 토큰을 발급합니다. 본문은 `application/x-www-form-urlencoded` 이고 `grant_type=client_credentials`, `client_id`, `client_secret` 입니다. 만료 60초 전까지 그 isolate의 메모리에만 보관하고, 그 전이면 다시 발급하지 않습니다. 이 호출은 long-lived 토큰을 지우거나 무효로 만들지 않습니다. 발급 개수 제한도 없습니다.
 
-토큰은 Developers Console에서 @499ojibh 채널을 열고 Messaging API 탭의 **Channel access token (long-lived)** 를 Issue 해서 넣습니다. 이 Worker는 토큰을 갱신하지 않습니다. 30일짜리 short-lived 토큰은 만료되면 알림이 멈춥니다. long-lived 토큰은 만료되지 않고, 다시 발급하면 이전 값은 즉시 무효가 됩니다. 콘솔에만 두고 Worker 시크릿으로만 복사합니다. 새어 나오면 콘솔에서 재발급하고 시크릿을 바꿉니다.
+- `LINE_NOTIFY_CHANNEL_ID`: @499ojibh **Messaging API 채널**의 Channel ID. LINE Login 채널 ID가 아닙니다.
+- `LINE_NOTIFY_CHANNEL_SECRET`: 그 채널의 Channel secret. 콘솔 Basic settings에 있는 값을 복사합니다.
+- `ADMIN_NOTIFY_LINE_USER_IDS`: 알림을 받을 LINE userId. 쉼표로 여러 명. 이 공식 계정이 보는 userId여야 합니다.
+- `LINE_NOTIFY_CHANNEL_ACCESS_TOKEN`: 대안입니다. 이 값이 있으면 채널 ID와 시크릿이 있어도 이 토큰만 쓰고 stateless 토큰은 발급하지 않습니다. 비워 두세요.
+
+**long-lived 토큰을 다시 발급하지 마세요.** 이 채널의 long-lived 토큰은 `pmaxlab-oa-translator` Worker가 이미 가지고 있습니다. 콘솔에서 Issue를 다시 누르면 이전 토큰이 바로 죽고 번역 봇이 멈춥니다. 채널 ID와 채널 시크릿을 복사하는 것은 그 토큰을 바꾸지 않습니다.
+
+**웹훅 URL을 바꾸지 마세요.** 이 채널의 웹훅 주소는 `pmaxlab-oa-translator` 가 씁니다. `https://loveyou.pmaxone.com/line/webhook` 으로 옮기지 마세요. 옮기면 번역 봇이 친구 추가와 메시지를 받지 못합니다.
 
 `ADMIN_LINE_USER_IDS`(로그인 허용 목록)는 알림 수신 목록으로 자동 사용하지 않습니다. 두 목록은 역할이 다릅니다.
 
@@ -206,32 +213,21 @@ LINE userId는 `U` 로 시작하는 33자(`U` + 16진수 32자)이고, **프로�
 
 2절의 안내대로 Login 채널과 @499ojibh 가 같은 프로바이더에 있으면, 본인 LINE으로 로그인한 `sub`가 곧 푸시 수신 ID입니다. 그 값은 이미 넣어 둔 `ADMIN_LINE_USER_IDS`이거나, LINE으로 로그인한 신청 상세의 provider user id입니다. 그 문자열을 `ADMIN_NOTIFY_LINE_USER_IDS`에 복사한 뒤 아래 드라이런 `--send`로 확인합니다. 휴대폰에 테스트 메시지가 오면 그 ID가 맞습니다.
 
-메시지가 오지 않으면 프로바이더가 다르거나, 그 계정이 @499ojibh 를 친구로 추가하지 않은 것입니다. 푸시는 이 공식 계정을 친구 추가한 사용자에게만 도착합니다. 아래 웹훅으로 공식 계정이 실제로 보는 userId를 읽습니다.
-
-### 웹훅으로 수신 userId 읽기
-
-1. @499ojibh Messaging API 채널의 Channel secret을 `LINE_NOTIFY_CHANNEL_SECRET`으로 Worker에 넣습니다. Login 채널 시크릿을 넣지 않습니다.
-2. 배포되거나 `wrangler secret put`으로 반영된 뒤에, 그 채널의 Webhook URL을 `https://loveyou.pmaxone.com/line/webhook` 으로 둡니다. Use webhook을 켭니다. 채널의 웹훅 URL은 하나뿐입니다. 이미 다른 주소가 있으면 바꾸기 전에 적어 둡니다.
-3. Verify를 누릅니다. 서명이 맞으면 200입니다. 시크릿이 아직 Worker에 없으면 404라서 Verify가 실패합니다.
-4. 본인 LINE에서 @499ojibh 를 친구 추가하거나, 그 계정에 메시지를 하나 보냅니다.
-5. Worker 로그에서 이벤트 `line_webhook_user`의 `userId`를 찾습니다. `npx wrangler tail loveyou-pmaxone` 또는 Cloudflare 로그에서 봅니다. 로그인 화면이 고객에게도 친구 추가를 권하므로, 본인이 추가한 시각의 이벤트만 고릅니다.
-6. 그 `userId`를 `ADMIN_NOTIFY_LINE_USER_IDS`에 넣습니다. 채널 액세스 토큰과 함께 있으면 다음 주문부터 푸시가 나갑니다.
-
-이 경로는 서명이 맞는 요청만 처리합니다. 로그에는 이벤트 종류와 userId만 남기고, 고객이 보낸 문장이나 사진 내용은 남기지 않습니다. userId를 응답 본문으로 돌려주지도 않습니다.
+메시지가 오지 않으면 프로바이더가 다르거나, 그 계정이 @499ojibh 를 친구로 추가하지 않은 것입니다. 푸시는 이 공식 계정을 친구 추가한 사용자에게만 도착합니다. 수신 userId는 `pmaxlab-oa-translator` 가 이미 받는 웹훅 로그에서 확인합니다. 웹훅 주소는 옮기지 않습니다.
 
 ### 확인하는 방법
 
 시크릿 없이 주문하면 신청은 저장되고 LINE은 오지 않습니다. 로그에 `line_notify_skipped`가 있습니다.
 
-토큰과 수신 ID를 넣은 뒤에는 주문을 하나 넣어 확인합니다. 관리자 LINE에 한국어 알림이 오고, 그 안의 관리 페이지 주소가 `/admin/applications/{주문 ID}` 입니다. 알림이 거절되어도 고객 화면은 접수 완료입니다. Worker 로그의 `line_notify_rejected`에 HTTP 상태가 남습니다. 토큰 값은 로그에 남지 않습니다.
+채널 ID, 채널 시크릿, 수신 ID를 넣은 뒤에는 주문을 하나 넣어 확인합니다. 관리자 LINE에 한국어 알림이 오고, 그 안의 관리 페이지 주소가 `/admin/applications/{주문 ID}` 입니다. 알림이 거절되어도 고객 화면은 접수 완료입니다. 토큰 발급이 실패하면 `line_token_mint_failed` 가 남고, 푸시가 거절되면 `line_notify_rejected` 가 남습니다. 토큰과 채널 시크릿 값은 로그에 남지 않습니다.
 
 주문 없이 문구만 보려면 저장소 루트에서:
 
 ```bash
-LINE_NOTIFY_CHANNEL_ACCESS_TOKEN=... ADMIN_NOTIFY_LINE_USER_IDS=U... \
+LINE_NOTIFY_CHANNEL_ID=... LINE_NOTIFY_CHANNEL_SECRET=... ADMIN_NOTIFY_LINE_USER_IDS=U... \
   node scripts/line-notify-dry-run.mjs
 ```
 
-기본은 드라이런입니다. LINE으로 보내지 않고 테스트 문구와 수신 ID만 출력합니다. 토큰은 출력하지 않습니다. 환경 변수로만 넣고, 명령 인자로 붙이지 않습니다.
+기본은 드라이런입니다. LINE으로 보내지 않고 테스트 문구와 수신 ID만 출력합니다. 토큰과 시크릿은 출력하지 않습니다. 환경 변수로만 넣고, 명령 인자로 붙이지 않습니다.
 
-실제로 한 통을 보내려면 같은 명령에 `--send`를 붙입니다. 주문은 만들어지지 않습니다. 휴대폰에 `[LoveYou] LINE 알림 테스트`가 오면 수신 ID와 토큰이 맞은 것입니다.
+실제로 한 통을 보내려면 같은 명령에 `--send`를 붙입니다. 그때 stateless 토큰을 하나 발급해서 보냅니다. 주문은 만들어지지 않고, long-lived 토큰도 다시 발급하지 않습니다. 휴대폰에 `[LoveYou] LINE 알림 테스트`가 오면 수신 ID와 채널 시크릿이 맞은 것입니다.
