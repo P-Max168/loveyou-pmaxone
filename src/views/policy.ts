@@ -55,7 +55,12 @@ export function policyVars(lang: Lang): Record<string, string | number> {
     langFee: formatBaht(lang, EXTRA_LANGUAGE_BAHT),
     revFee: formatBaht(lang, EXTRA_REVISION_BAHT),
     included: INCLUDED_REVISIONS,
-    version: POLICY_VERSION,
+    version:
+      lang === "th"
+        ? new Intl.DateTimeFormat("th-TH-u-ca-gregory", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
+            new Date(POLICY_VERSION + "T00:00:00Z"),
+          )
+        : POLICY_VERSION,
   };
 }
 

@@ -24,7 +24,7 @@ describe("policy page", () => {
       expect(html).toContain(`<h1>${t(lang, "policy_title")}</h1>`);
       for (let n = 1; n <= 5; n += 1) expect(html).toContain(`id="rule-${n}"`);
       expect((html.match(/class="policy-img/g) ?? []).length).toBe(6);
-      expect(html).toContain(`${POLICY_VERSION}`);
+      expect(html).toContain(lang === "th" ? "ฉบับวันที่ 16 ธันวาคม 2026" : `${POLICY_VERSION}`);
       expect(html).toContain('href="/apply"');
     }
   });
@@ -32,7 +32,7 @@ describe("policy page", () => {
   it("writes the price as firm 8 for 100 baht and never as a 'from' price", () => {
     const ko = policyPage({ ...pageOpts, lang: "ko", path: "/policy" });
     expect(ko).toContain("8개 100바트!");
-    expect(policyPage({ ...pageOpts, lang: "th", path: "/policy" })).toContain("8 ชิ้น 100 บาท!");
+    expect(policyPage({ ...pageOpts, lang: "th", path: "/policy" })).toContain("สติกเกอร์ 8 แบบ เพียง 100 บาท!");
     expect(policyPage({ ...pageOpts, lang: "en", path: "/policy" })).toContain("8 stickers for 100 baht!");
     for (const lang of langs) {
       const html = policyPage({ ...pageOpts, lang, path: "/policy" });
@@ -51,7 +51,7 @@ describe("policy page", () => {
         expect(t(lang, key, vars), lang + "." + key).not.toMatch(/부터|\bfrom\b|starting|starts at|เริ่มที่|ตั้งต้น|ตั้งแต่|เริ่ม 8/i);
       }
     }
-    expect(t("th", "hero_chip", vars)).toBe("8 ชิ้น 100 baht!");
+    expect(t("th", "hero_chip", vars)).toBe("8 แบบ 100 baht!");
     expect(t("en", "hero_chip", vars)).toBe("8 stickers for 100 baht!");
   });
 
