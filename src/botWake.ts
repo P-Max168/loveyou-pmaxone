@@ -11,6 +11,8 @@ export type BotWakeEvent = {
   line_user_id: string | null;
   message: string;
   ts: string;
+  /** Stable per source event. The assistant drops a wake whose event_id it has already handled. */
+  event_id?: string;
 };
 
 type ImageSlot = {
@@ -18,6 +20,7 @@ type ImageSlot = {
   orderId: string | null;
   photoIds: (string | null)[];
   ts: string;
+  firstEventId: string | null;
   env: Env;
   timer: ReturnType<typeof setTimeout>;
   done: Promise<void>;
@@ -92,7 +95,7 @@ export async function postBotWake(env: Env, event: BotWakeEvent): Promise<void> 
 
 export function queueImageWake(
   env: Env,
-  input: { lineUserId: string; orderId: string | null; photoId: string | null; ts: string },
+  input: { lineUserId: string; orderId: string | null; photoId: string | null; ts: string; eventId?: string },
 ): Promise<void> {
   let slot = pending.get(input.lineUserId);
   if (!slot) {
@@ -106,6 +109,7 @@ export function queueImageWake(
       orderId: input.orderId,
       photoIds: [],
       ts: input.ts,
+      firstEventId: input.eventId ?? null,
       env,
       timer: setTimeout(() => {
         void flushImageWake(input.lineUserId);
@@ -142,6 +146,7 @@ export async function flushImageWake(lineUserId: string): Promise<void> {
       line_user_id: slot.lineUserId,
       message: imageWakeMessage(slot.photoIds),
       ts: slot.ts,
+      ...(slot.firstEventId ? { event_id: "line-images:" + slot.firstEventId } : {}),
     });
   } finally {
     slot.finish();

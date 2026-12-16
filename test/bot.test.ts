@@ -64,7 +64,7 @@ function userEvent(text: string, id = "1001"): ParsedOaEvent {
 class MemoryStore implements OaStore {
   events = new Set<string>();
   login = new Map<string, { id: string }>();
-  codes = new Map<string, { id: string; userId: string }>();
+  codes = new Map<string, { id: string; userId: string; ownerProvider?: string; ownerSub?: string }>();
   latest = new Map<string, string>();
   contacts = new Map<string, LineContact>();
   messages: { oaUserId: string; messageType: string; text: string | null; applicationId: string | null; photoId?: string }[] = [];
@@ -226,7 +226,7 @@ describe("order linking", () => {
       return new Response("ok");
     });
     const store = new MemoryStore();
-    store.codes.set(CODE, { id: ORDER_ID, userId: "user-1" });
+    store.codes.set(CODE, { id: ORDER_ID, userId: "user-1", ownerProvider: "line", ownerSub: USER_ID });
     await ingestOaEvents(wakeEnv(), store, [userEvent(`주문 ${CODE} 상담 시작`)]);
     expect(store.contacts.get(USER_ID)?.applicationId).toBe(ORDER_ID);
     expect(store.marked).toEqual([{ applicationId: ORDER_ID, oaUserId: USER_ID }]);
@@ -404,7 +404,7 @@ describe("image wake debounce", () => {
       ts: "2026-12-15T00:01:00.000Z",
     });
     const linked = new MemoryStore();
-    linked.codes.set(CODE, { id: ORDER_ID, userId: "user-1" });
+    linked.codes.set(CODE, { id: ORDER_ID, userId: "user-1", ownerProvider: "line", ownerSub: USER_ID });
     await ingestOaEvents(wakeEnv(), linked, [userEvent(`주문 ${CODE} 상담 시작`, "3003")]);
     await early;
     expect(wakes.at(-2)?.event).toMatchObject({ message: "image:early", order_id: ORDER_ID });

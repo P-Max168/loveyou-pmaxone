@@ -33,6 +33,7 @@ export async function wakeForNewOrder(env: Env, app: NewApplication, user: UserR
     line_user_id: lineUserId,
     message,
     ts: new Date().toISOString(),
+    event_id: "order.created:" + app.id,
   });
 }
 
