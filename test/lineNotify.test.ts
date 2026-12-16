@@ -35,6 +35,7 @@ const app: NewApplication = {
   contactLineId: "maxline",
   contactPhone: "0812345678",
   priceBaht: 950,
+  policyVersion: "2026-12-15",
 };
 
 const user: UserRow = {

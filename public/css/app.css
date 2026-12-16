@@ -402,3 +402,26 @@ code { font-size: 0.85rem; overflow-wrap: anywhere; }
   .hero-still { display: block; }
   .hero-sound { display: none; }
 }
+
+/* Pre-order notice (/policy) */
+.policy h1 { font-size: clamp(1.6rem, 6vw, 2.2rem); }
+.policy .lede { margin-bottom: 1.4rem; }
+.policy-rule { display: grid; gap: 12px; margin: 0 0 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.policy-pics { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.policy-img { width: 150px; height: auto; max-width: 44%; }
+.policy-img-wide { width: 100%; max-width: 420px; }
+.policy-text { position: relative; padding-left: 44px; }
+.policy-num { position: absolute; left: 0; top: 0; width: 34px; height: 34px; border-radius: 50%; background: var(--rose); color: #fff; font-weight: 800; display: grid; place-items: center; }
+.policy-text h2 { font-size: 1.15rem; line-height: 1.4; letter-spacing: -0.02em; margin: 3px 0 0.5rem; overflow-wrap: anywhere; }
+.policy-text p { margin: 0 0 0.6rem; line-height: 1.65; overflow-wrap: anywhere; }
+.policy-text p:last-child { margin-bottom: 0; }
+.policy-cta { display: grid; gap: 10px; margin-top: 8px; }
+.policy-cta .note { margin: 0; }
+.policy-version { color: var(--muted); font-size: 0.85rem; }
+.check-policy { padding: 10px 12px; border: 2px solid var(--rose); border-radius: 14px; background: #fff; }
+.check-policy a { color: var(--rose-deep); text-decoration: underline; }
+@media (min-width: 640px) {
+  .policy-rule { grid-template-columns: 240px 1fr; align-items: center; }
+  .policy-img { width: 112px; }
+  .policy-img-wide { width: 100%; }
+}

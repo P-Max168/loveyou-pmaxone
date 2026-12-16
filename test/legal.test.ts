@@ -87,7 +87,7 @@ describe("privacy and terms pages", () => {
     expect(en).toContain("celebrities");
     expect(en).toContain("this sticker set only");
     expect(en).toContain("Copyright and sales revenue belong to PMax Lab");
-    expect(termsPage({ ...pageOpts, lang: "th", path: "/terms" })).toContain("ไม่มีตัวเลือก 40 ชิ้น");
+    expect(termsPage({ ...pageOpts, lang: "th", path: "/terms" })).toContain("ไม่มีตัวเลือก 40 แบบ");
     expect(termsPage({ ...pageOpts, lang: "ko", path: "/terms" })).toContain("40장 옵션은 없습니다");
   });
 
