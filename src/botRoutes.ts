@@ -7,12 +7,15 @@ import { publicBase } from "./http.ts";
 import {
   addLineMessage,
   appendAdminMemo,
+  attachLooseImages,
   findContactByApplication,
   getBotAsset,
   getLineContact,
   insertBotAsset,
   listBotOrders,
   listLineMessages,
+  markOrderLineUser,
+  saveLineContact,
   setOrderStatus,
 } from "./lineChat.ts";
 import { LINE_USER_ID, pushLineTestNotice } from "./lineNotify.ts";
@@ -177,6 +180,12 @@ botApp.post("/line/send", async (c) => {
   const parsed = parseOutbound(body);
   if (!parsed.ok) return c.json({ ok: false, error: parsed.error }, 400);
   const contact = await getLineContact(c.env.DB, parsed.lineUserId);
+  const base = publicBase(c.env.PUBLIC_BASE_URL, c.req.url);
+  for (const message of contact?.canPush ? parsed.messages : []) {
+    if (message.type !== "image") continue;
+    const verdict = await imageAllowedFor(c.env, base, message.url, contact?.applicationId ?? null, parsed.lineUserId);
+    if (verdict !== "ok") return c.json({ ok: false, error: verdict }, 403);
+  }
   const sent = await sendToCustomer(c.env, contact, parsed.lineUserId, parsed.messages);
   if (!sent.ok) {
     const status = sent.status === 403 ? 403 : 502;
@@ -208,9 +217,47 @@ botApp.post("/orders/:id/status", async (c) => {
     return c.json({ ok: false, error: "transition", allowed: nextStatuses(row.status) }, 409);
   }
   const memo = typeof note === "string" && note.trim() ? appendAdminMemo(row.admin_memo, note, nowIso()) : row.admin_memo;
-  await setOrderStatus(c.env.DB, id, status, memo);
+  const changed = await setOrderStatus(c.env.DB, id, status, memo, row.status);
+  if (!changed) {
+    const fresh = await getApplication(c.env.DB, id);
+    return c.json({ ok: false, error: "transition", allowed: nextStatuses(fresh?.status ?? row.status) }, 409);
+  }
   log("info", "bot_status_changed", { applicationId: id, from: row.status, to: status });
   return c.json({ ok: true, status, admin_memo: memo });
+});
+
+/**
+ * Manual link after the owner has confirmed who placed the order. Chat codes link on their own
+ * only for the order's LINE Login account, so Google-login orders and mismatches end up here.
+ * Never moves an order that is already linked to someone else.
+ */
+botApp.post("/orders/:id/link", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ ok: false, error: "order_not_found" }, 404);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: "bad_body" }, 400);
+  }
+  const lineUserId = body && typeof body === "object" ? (body as { line_user_id?: unknown }).line_user_id : undefined;
+  if (typeof lineUserId !== "string" || !LINE_USER_ID.test(lineUserId)) {
+    return c.json({ ok: false, error: "bad_line_user_id" }, 400);
+  }
+  const row = await getApplication(c.env.DB, id);
+  if (!row) return c.json({ ok: false, error: "order_not_found" }, 404);
+  if (row.oa_line_user_id && row.oa_line_user_id !== lineUserId) {
+    return c.json({ ok: false, error: "already_linked" }, 409);
+  }
+  const contact = await getLineContact(c.env.DB, lineUserId);
+  if (!contact) return c.json({ ok: false, error: "not_a_friend" }, 403);
+  await markOrderLineUser(c.env.DB, id, lineUserId);
+  const after = await getApplication(c.env.DB, id);
+  if (after?.oa_line_user_id !== lineUserId) return c.json({ ok: false, error: "already_linked" }, 409);
+  await saveLineContact(c.env.DB, { ...contact, userId: row.user_id, applicationId: id });
+  await attachLooseImages(c.env.DB, lineUserId, id, row.user_id);
+  log("info", "bot_order_linked", { applicationId: id, lineUserId });
+  return c.json({ ok: true, order_id: id, line_user_id: lineUserId });
 });
 
 botApp.post("/orders/:id/assets", async (c) => {
@@ -228,6 +275,7 @@ botApp.post("/orders/:id/assets", async (c) => {
   const sniffed = sniffImage(bytes.subarray(0, 16));
   if (sniffed !== "image/png") return c.json({ ok: false, error: "bad_type" }, 400);
   if (bytes.byteLength > MAX_BOT_PNG_BYTES) return c.json({ ok: false, error: "too_large" }, 413);
+  if (!pngLooksWhole(bytes)) return c.json({ ok: false, error: "bad_type" }, 400);
   const assetId = crypto.randomUUID();
   const key = `drafts/${id}/${assetId}.png`;
   try {
@@ -267,6 +315,36 @@ export async function serveBotAsset(c: {
   });
   if (!ranged) return new Response(null, { status: 404 });
   return ranged;
+}
+
+async function imageAllowedFor(
+  env: Env,
+  base: string,
+  raw: string,
+  applicationId: string | null,
+  lineUserId: string,
+): Promise<"ok" | "foreign_image" | "asset_not_for_recipient"> {
+  const url = new URL(raw);
+  if (url.origin !== new URL(base).origin) return "foreign_image";
+  if (url.pathname.startsWith("/examples/")) return "ok";
+  const match = /^\/media\/bot-assets\/([0-9a-f-]{36})$/i.exec(url.pathname);
+  if (!match) return "foreign_image";
+  const asset = await getBotAsset(env.DB, match[1]);
+  if (!asset || !applicationId || asset.application_id !== applicationId) return "asset_not_for_recipient";
+  const order = await getApplication(env.DB, applicationId);
+  if (!order || (order.oa_line_user_id && order.oa_line_user_id !== lineUserId)) return "asset_not_for_recipient";
+  return "ok";
+}
+
+/** Magic bytes, an IHDR chunk first, and an IEND chunk last. Not a full decoder. */
+export function pngLooksWhole(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 8 + 25 + 12) return false;
+  const tag = (at: number) => String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]);
+  const ihdrLen = (bytes[8] << 24) | (bytes[9] << 16) | (bytes[10] << 8) | bytes[11];
+  if (ihdrLen !== 13 || tag(12) !== "IHDR") return false;
+  const end = bytes.byteLength - 12;
+  const iendLen = (bytes[end] << 24) | (bytes[end + 1] << 16) | (bytes[end + 2] << 8) | bytes[end + 3];
+  return iendLen === 0 && tag(end + 4) === "IEND";
 }
 
 function rateLimited(c: Context<BotEnv>): Response {

@@ -20,6 +20,15 @@ export type LineMessageRow = {
   created_at: string;
 };
 
+/** An order found by its public code, with the login that placed it. */
+export type CodeOrder = {
+  id: string;
+  userId: string;
+  oaLineUserId?: string | null;
+  ownerProvider?: string | null;
+  ownerSub?: string | null;
+};
+
 export type StoredImage = {
   oaUserId: string;
   userId: string | null;
@@ -73,13 +82,23 @@ export async function findLineLoginUser(db: D1Database, sub: string): Promise<{ 
 export async function findOrderByCode(
   db: D1Database,
   code: string,
-): Promise<{ id: string; userId: string } | null> {
+): Promise<CodeOrder | null> {
   const row = await db
-    .prepare("SELECT id, user_id FROM applications WHERE public_code = ?")
+    .prepare(
+      `SELECT a.id, a.user_id, a.oa_line_user_id, u.provider, u.provider_user_id
+       FROM applications a JOIN users u ON u.id = a.user_id
+       WHERE a.public_code = ?`,
+    )
     .bind(code)
-    .first<{ id: string; user_id: string }>();
+    .first<{ id: string; user_id: string; oa_line_user_id: string | null; provider: string | null; provider_user_id: string | null }>();
   if (!row) return null;
-  return { id: row.id, userId: row.user_id };
+  return {
+    id: row.id,
+    userId: row.user_id,
+    oaLineUserId: row.oa_line_user_id ?? null,
+    ownerProvider: row.provider ?? null,
+    ownerSub: row.provider_user_id ?? null,
+  };
 }
 
 export async function latestOrderId(db: D1Database, userId: string): Promise<string | null> {
@@ -138,8 +157,10 @@ export async function saveLineContact(db: D1Database, contact: LineContact): Pro
 
 export async function markOrderLineUser(db: D1Database, applicationId: string, oaUserId: string): Promise<void> {
   await db
-    .prepare("UPDATE applications SET oa_line_user_id = ?, updated_at = ? WHERE id = ?")
-    .bind(oaUserId, nowIso(), applicationId)
+    .prepare(
+      "UPDATE applications SET oa_line_user_id = ?, updated_at = ? WHERE id = ? AND (oa_line_user_id IS NULL OR oa_line_user_id = ?)",
+    )
+    .bind(oaUserId, nowIso(), applicationId, oaUserId)
     .run();
 }
 
@@ -304,11 +325,13 @@ export async function setOrderStatus(
   id: string,
   status: string,
   memo: string | null,
-): Promise<void> {
-  await db
-    .prepare("UPDATE applications SET status = ?, admin_memo = ?, updated_at = ? WHERE id = ?")
-    .bind(status, memo, nowIso(), id)
+  from: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare("UPDATE applications SET status = ?, admin_memo = ?, updated_at = ? WHERE id = ? AND status = ?")
+    .bind(status, memo, nowIso(), id, from)
     .run();
+  return (result.meta?.changes ?? 0) === 1;
 }
 
 export type BotAssetRow = {

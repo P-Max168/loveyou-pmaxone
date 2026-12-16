@@ -30,7 +30,7 @@ export type BotRateKind = keyof typeof BOT_RATE;
 
 export function botRateKind(method: string, path: string): BotRateKind {
   if (method === "POST" && path.endsWith("/assets")) return "asset";
-  if (method === "POST" && path.endsWith("/status")) return "status";
+  if (method === "POST" && (path.endsWith("/status") || path.endsWith("/link"))) return "status";
   if (method === "POST" && (path.endsWith("/line/send") || path.endsWith("/notify-test"))) return "send";
   return "read";
 }

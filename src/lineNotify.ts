@@ -272,3 +272,27 @@ export async function pushLineOrderNotice(
     });
   }
 }
+
+/**
+ * Push one plain Korean text to each ADMIN_NOTIFY_LINE_USER_IDS entry. Never throws.
+ * Returns how many pushes LINE accepted.
+ */
+export async function pushAdminText(env: Env, text: string, tag: string, now: Date = new Date()): Promise<number> {
+  try {
+    const access = await resolveNotifyAccessToken(env, now.getTime());
+    const parsed = parseLineUserIds(env.ADMIN_NOTIFY_LINE_USER_IDS);
+    if (!access.ok || parsed.valid.length === 0) {
+      log("warn", "line_admin_text_skipped", { tag, tokenOk: access.ok, recipientCount: parsed.valid.length });
+      return 0;
+    }
+    const body = text.length <= MAX_TEXT ? text : `${text.slice(0, MAX_TEXT - 1)}…`;
+    let sent = 0;
+    for (const to of parsed.valid) {
+      if ((await pushOne(access.token, to, body, tag)) === 200) sent += 1;
+    }
+    return sent;
+  } catch (error) {
+    log("error", "line_admin_text_failed", { tag, name: error instanceof Error ? error.name : "Error" });
+    return 0;
+  }
+}

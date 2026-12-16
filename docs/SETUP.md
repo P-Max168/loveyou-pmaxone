@@ -259,4 +259,4 @@ LINE_NOTIFY_CHANNEL_ID=... LINE_NOTIFY_CHANNEL_SECRET=... ADMIN_NOTIFY_LINE_USER
 - `BOT_WAKE_URL`, `BOT_WAKE_SECRET`: 둘 다 있으면 새 주문과 고객 메시지를 `Authorization: Bearer`로 POST합니다. 하나만 있으면 로그만 남기고 고객 흐름은 그대로입니다. 사진이 연속으로 오면 사용자당 약 20초에 한 번만 깨웁니다.
 - `BOT_API_KEY`: `/bot/*` 조회와 발송. 비어 있으면 그 경로는 404입니다.
 
-신청 직후 고객 화면의 `LINE으로 상담 시작` 버튼은 `https://line.me/R/oaMessage/@499ojibh/?` 뒤에 주문 코드가 들어 있는 메시지를 붙입니다. 그 코드를 보내면 공식 계정 userId와 주문이 연결됩니다. LINE Login `sub`와 공식 계정 userId가 같으면 코드 없이도 연결합니다. 자세한 요청 예는 [docs/BOT_API.md](BOT_API.md)입니다.
+신청 직후 고객 화면의 `LINE으로 상담 시작` 버튼은 `https://line.me/R/oaMessage/@499ojibh/?` 뒤에 주문 코드가 들어 있는 메시지를 붙입니다. 코드는 그 주문을 낸 LINE Login 계정(`sub` == 공식 계정 userId)에서 보냈을 때만 주문과 연결됩니다. 다른 사람이 보낸 코드나 Google 로그인 주문은 연결하지 않고, 보낸 사람에게 안내 한 번, 관리자 LINE에 알림을 보냅니다. 확인 뒤 `POST /bot/orders/:id/link` 로 연결합니다. LINE Login `sub`와 공식 계정 userId가 같으면 코드 없이도 연결합니다. 자세한 요청 예는 [docs/BOT_API.md](BOT_API.md)입니다.

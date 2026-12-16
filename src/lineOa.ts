@@ -20,9 +20,11 @@ import {
   saveInboundImage,
   saveLineContact,
   addLineMessage,
+  type CodeOrder,
   type LineContact,
   type StoredImage,
 } from "./lineChat.ts";
+import { codeOwnerVerdict, handleUnmatchedCode, type UnmatchedCode } from "./lineCodeGuard.ts";
 import { decideLink } from "./lineLink.ts";
 import { LINE_USER_ID } from "./lineNotify.ts";
 import { resolveNotifyAccessToken } from "./lineToken.ts";
@@ -46,7 +48,7 @@ export type OaStore = {
   claimEvent(eventId: string): Promise<boolean>;
   releaseEvent(eventId: string): Promise<void>;
   findLineLoginUser(sub: string): Promise<{ id: string } | null>;
-  findOrderByCode(code: string): Promise<{ id: string; userId: string } | null>;
+  findOrderByCode(code: string): Promise<CodeOrder | null>;
   latestOrderId(userId: string): Promise<string | null>;
   getContact(oaUserId: string): Promise<LineContact | null>;
   saveContact(contact: LineContact): Promise<void>;
@@ -178,19 +180,30 @@ async function resolveLink(store: OaStore, oaUserId: string, text: string | null
   const existing = await store.getContact(oaUserId);
   const codes = text ? orderCodesInText(text) : [];
   const codeHits = [];
+  const unmatched: UnmatchedCode[] = [];
   for (const code of codes) {
     const order = await store.findOrderByCode(code);
-    if (order) codeHits.push({ code, applicationId: order.id, userId: order.userId });
+    if (!order) continue;
+    // A code is not proof of ownership. It links only when the sender is the order's own
+    // LINE Login account (same provider, so sub == OA userId) and the order is not linked elsewhere.
+    const verdict = codeOwnerVerdict(order, oaUserId);
+    if (verdict !== "ok") {
+      unmatched.push({ code, applicationId: order.id, reason: verdict });
+      log("warn", "oa_code_unmatched", { oaUserId, applicationId: order.id, reason: verdict });
+      continue;
+    }
+    codeHits.push({ code, applicationId: order.id, userId: order.userId });
   }
   const login = await store.findLineLoginUser(oaUserId);
   const latest = login ? await store.latestOrderId(login.id) : null;
-  return decideLink({
+  const decision = decideLink({
     codes,
     codeHits,
     loginUserId: login?.id ?? null,
     latestApplicationId: latest,
     existing: existing ? { applicationId: existing.applicationId, userId: existing.userId } : null,
   });
+  return { ...decision, unmatched };
 }
 
 async function readLineImage(
@@ -271,6 +284,7 @@ async function storeOaEvent(
         orderId: link.applicationId,
         photoId,
         ts: event.ts,
+        eventId: event.eventId,
       });
       imageUsers.add(event.oaUserId);
       log("info", "oa_message_stored", {
@@ -289,6 +303,9 @@ async function storeOaEvent(
       applicationId: link.applicationId,
       createdAt: event.ts,
     });
+    if (link.reason !== "order_code" && link.unmatched.length > 0) {
+      await handleUnmatchedCode(env, { oaUserId: event.oaUserId, text: event.text ?? "", unmatched: link.unmatched });
+    }
     noteImageOrder(event.oaUserId, link.applicationId);
     await flushImageWake(event.oaUserId);
     const wake: BotWakeEvent = {
@@ -297,6 +314,7 @@ async function storeOaEvent(
       line_user_id: event.oaUserId,
       message: wakeSummary(event, null),
       ts: event.ts,
+      event_id: "line:" + event.eventId,
     };
     await postBotWake(env, wake);
     log("info", "oa_message_stored", {
