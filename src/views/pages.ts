@@ -145,6 +145,34 @@ function isErrorKey(code: string): code is Key {
   ].includes(code);
 }
 
+/** Recipient name shown on the QR pay panel, masked (one letter hidden per word). Never render the full name. */
+export const QR_PAY_RECIPIENT_MASKED = "*in*oo S*o";
+export const QR_PAY_IMAGE = "/pay/qr-pay.webp";
+
+function qrPaySection(lang: Lang, app: ApplicationRow | undefined): string {
+  if (!app) return "";
+  const code = app.public_code;
+  return `<section class="card qrpay" id="qr-pay" aria-labelledby="qr-pay-title">
+    <h2 id="qr-pay-title">${esc(t(lang, "qrpay_title"))}</h2>
+    <div class="qrpay-methods">
+      <details class="qrpay-option">
+        <summary class="btn btn-primary btn-block qrpay-qr-btn">${esc(t(lang, "qrpay_qr"))}</summary>
+        <div class="qrpay-detail" id="qr-pay-detail">
+          <img class="qrpay-image" src="${QR_PAY_IMAGE}" alt="${esc(t(lang, "qrpay_alt"))}" width="1500" height="2100" loading="lazy" decoding="async">
+          <dl class="pay-list qrpay-info">
+            <div><dt>${esc(t(lang, "qrpay_recipient"))}</dt><dd class="qrpay-recipient">${esc(QR_PAY_RECIPIENT_MASKED)}</dd></div>
+            <div><dt>${esc(t(lang, "qrpay_amount"))}</dt><dd class="qrpay-amount">${esc(formatBaht(lang, app.price_baht))}</dd></div>
+            ${code ? `<div><dt>${esc(t(lang, "qrpay_code"))}</dt><dd><code>${esc(code)}</code></dd></div>` : ""}
+          </dl>
+          <p class="qrpay-instruction">${esc(t(lang, "qrpay_instruction"))}</p>
+          ${consultLink(lang, code)}
+        </div>
+      </details>
+      <button type="button" class="btn btn-block qrpay-disabled" disabled aria-disabled="true">${esc(t(lang, "qrpay_bank"))} <small class="qrpay-soon">${esc(t(lang, "qrpay_soon"))}</small></button>
+    </div>
+  </section>`;
+}
+
 export function applyPage(opts: {
   lang: Lang;
   path: string;
@@ -192,6 +220,7 @@ export function applyPage(opts: {
     <p>${esc(t(lang, "apply_lead"))}</p>
     ${bannerFor(lang, opts.notice, opts.character)}
     ${opts.notice === "submitted" ? consultCard(lang, opts.applications[0]?.public_code) : ""}
+    ${opts.notice === "submitted" ? qrPaySection(lang, opts.applications[0]) : ""}
     <form id="apply-form" class="card form js-price" method="post" action="/apply" enctype="multipart/form-data">
       <input type="hidden" name="csrf" value="${esc(opts.csrf)}">
       <fieldset>

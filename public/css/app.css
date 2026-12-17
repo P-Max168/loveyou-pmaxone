@@ -402,3 +402,20 @@ code { font-size: 0.85rem; overflow-wrap: anywhere; }
   .hero-still { display: block; }
   .hero-sound { display: none; }
 }
+
+/* QR pay step shown after an application is submitted */
+.qrpay { display: grid; gap: 12px; margin: 12px 0 18px; }
+.qrpay h2 { margin: 0; font-size: 1.15rem; }
+.qrpay-methods { display: grid; gap: 10px; }
+.qrpay-option > summary { list-style: none; cursor: pointer; text-align: center; }
+.qrpay-option > summary::-webkit-details-marker { display: none; }
+.qrpay-option[open] > summary { border-radius: 14px 14px 0 0; }
+.qrpay-detail { display: grid; gap: 12px; justify-items: center; padding: 14px 8px 6px; }
+.qrpay-image { width: 100%; max-width: 340px; height: auto; border-radius: 14px; }
+.qrpay-info { width: 100%; text-align: center; }
+.qrpay-recipient { font-size: 1.2rem; letter-spacing: 0.04em; }
+.qrpay-amount { font-size: 1.3rem; color: var(--rose-deep, #be123c); }
+.qrpay-instruction { margin: 0; text-align: center; }
+.qrpay-disabled,
+.qrpay-disabled:disabled { background: #e5e7eb; color: #9ca3af; border: 1px solid #d1d5db; box-shadow: none; cursor: not-allowed; opacity: 1; }
+.qrpay-soon { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #d1d5db; color: #6b7280; font-size: 0.75rem; font-weight: 700; }

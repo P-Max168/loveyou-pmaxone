@@ -44,6 +44,7 @@ export function isAssetPath(path: string): boolean {
     path.startsWith("/css/") ||
     path.startsWith("/js/") ||
     path.startsWith("/examples/") ||
+    path.startsWith("/pay/") ||
     path === "/favicon.svg" ||
     path === "/robots.txt"
   );
