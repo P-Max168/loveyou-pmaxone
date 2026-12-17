@@ -111,7 +111,6 @@ describe("QR pay step after the application form is submitted", () => {
     };
     roots.forEach(walk);
     const hits = files.filter((f) => readFileSync(f).toString("latin1").toUpperCase().includes(FULL_NAME));
-    // Known exception: the privacy policy names the operator (left unchanged on purpose).
-    expect(hits.map((f) => f.replace(/^.*\/(src|public)\//, "$1/"))).toEqual(["src/i18n.ts"]);
+    expect(hits).toEqual([]);
   });
 });
