@@ -67,6 +67,42 @@ function withAcceptRanges(headers: Headers): Headers {
   return out;
 }
 
+/** The asset cache stores a full 200 and replays it for later Range requests. */
+function privateExample(headers: Headers, example: boolean): Headers {
+  if (!example) return headers;
+  headers.set("cache-control", "private, no-store");
+  headers.set("cdn-cache-control", "no-store");
+  headers.delete("etag");
+  return headers;
+}
+
+const MAX_EXAMPLE_BYTES = 32 * 1024 * 1024;
+
+async function readAllBytes(stream: ReadableStream<Uint8Array>, maxBytes: number): Promise<Uint8Array | null> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) return null;
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 /**
  * Static asset responses ignore Range and return 200. Slice here so video
  * probes get 206 and Content-Range. The bytes themselves are unchanged.
@@ -74,49 +110,71 @@ function withAcceptRanges(headers: Headers): Headers {
 export async function fetchAssetWithRange(request: Request, assets: Fetcher): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return assets.fetch(request);
   const rangeHeader = request.headers.get("range");
+  const example = new URL(request.url).pathname.startsWith("/examples/");
   const stripped = new Headers(request.headers);
   stripped.delete("range");
   const upstream = await assets.fetch(new Request(request, { headers: stripped }));
   if (upstream.status === 206) {
     return new Response(request.method === "HEAD" ? null : upstream.body, {
       status: 206,
-      headers: withAcceptRanges(upstream.headers),
+      headers: privateExample(withAcceptRanges(upstream.headers), example),
     });
   }
   if (!upstream.ok || !upstream.body) {
     return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
   }
   const sizeHeader = upstream.headers.get("content-length");
-  const size = sizeHeader && /^\d+$/.test(sizeHeader) ? Number(sizeHeader) : null;
+  let size = sizeHeader && /^\d+$/.test(sizeHeader) ? Number(sizeHeader) : null;
+  // The ASSETS binding often omits Content-Length. Without a size the old path
+  // returned the full 200, which is what production did for Range probes.
+  let buffered: Uint8Array | null = null;
+  if (rangeHeader && size === null) {
+    buffered = await readAllBytes(upstream.body, MAX_EXAMPLE_BYTES);
+    if (!buffered) {
+      const headers = new Headers();
+      const type = upstream.headers.get("content-type");
+      if (type) headers.set("content-type", type);
+      headers.set("content-range", "bytes */*");
+      headers.set("accept-ranges", "bytes");
+      return new Response(null, { status: 416, headers: privateExample(headers, example) });
+    }
+    size = buffered.byteLength;
+  }
   if (!rangeHeader || size === null) {
-    return new Response(request.method === "HEAD" ? null : upstream.body, {
+    return new Response(request.method === "HEAD" ? null : (buffered ?? upstream.body), {
       status: upstream.status,
-      headers: withAcceptRanges(upstream.headers),
+      headers: privateExample(withAcceptRanges(upstream.headers), example),
     });
   }
   const parsed = parseByteRange(rangeHeader, size);
   if (parsed.kind !== "ok") {
-    await upstream.body.cancel().catch(() => undefined);
-    return new Response(null, {
-      status: 416,
-      headers: {
-        "content-range": `bytes */${size}`,
-        "accept-ranges": "bytes",
-        "content-type": upstream.headers.get("content-type") ?? "application/octet-stream",
-      },
-    });
+    if (!buffered) await upstream.body.cancel().catch(() => undefined);
+    const headers = new Headers();
+    const type = upstream.headers.get("content-type");
+    if (type) headers.set("content-type", type);
+    headers.set("content-range", `bytes */${size}`);
+    headers.set("accept-ranges", "bytes");
+    return new Response(null, { status: 416, headers: privateExample(headers, example) });
   }
-  if (request.method === "HEAD") await upstream.body.cancel().catch(() => undefined);
-  const bytes = request.method === "HEAD" ? null : await readByteRange(upstream.body, parsed.start, parsed.end);
+  let bytes: Uint8Array | null = null;
+  if (request.method === "HEAD") {
+    if (!buffered) await upstream.body.cancel().catch(() => undefined);
+  } else if (buffered) {
+    bytes = buffered.subarray(parsed.start, parsed.end + 1);
+  } else {
+    bytes = await readByteRange(upstream.body, parsed.start, parsed.end);
+  }
   const headers = new Headers();
   const type = upstream.headers.get("content-type");
   if (type) headers.set("content-type", type);
-  const cache = upstream.headers.get("cache-control");
-  if (cache) headers.set("cache-control", cache);
+  if (!example) {
+    const cache = upstream.headers.get("cache-control");
+    if (cache) headers.set("cache-control", cache);
+  }
   headers.set("accept-ranges", "bytes");
   headers.set("content-range", contentRangeHeader(parsed.start, parsed.end, size));
   headers.set("content-length", String(parsed.end - parsed.start + 1));
-  return new Response(bytes, { status: 206, headers });
+  return new Response(bytes, { status: 206, headers: privateExample(headers, example) });
 }
 
 export async function rangedR2Response(
