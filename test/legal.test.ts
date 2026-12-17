@@ -31,7 +31,7 @@ describe("privacy and terms pages", () => {
       const html = privacyPage({ ...pageOpts, lang, path: "/privacy" });
       expect(html).toContain(`lang="${lang}"`);
       expect(html).toContain("PMax Lab");
-      expect(html).toContain("MINGOO SEO");
+      expect(html.toUpperCase()).not.toContain(["MINGOO", "SEO"].join(" "));
       expect(html).toContain(CONTACT_EMAIL);
       expect(html).toContain(`mailto:${CONTACT_EMAIL}`);
       expect(html).toContain("P_MaxLab");

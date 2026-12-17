@@ -158,7 +158,7 @@ function qrPaySection(lang: Lang, app: ApplicationRow | undefined): string {
       <details class="qrpay-option">
         <summary class="btn btn-primary btn-block qrpay-qr-btn">${esc(t(lang, "qrpay_qr"))}</summary>
         <div class="qrpay-detail" id="qr-pay-detail">
-          <img class="qrpay-image" src="${QR_PAY_IMAGE}" alt="${esc(t(lang, "qrpay_alt"))}" width="1500" height="2100" loading="lazy" decoding="async">
+          <img class="qrpay-image" src="${QR_PAY_IMAGE}" alt="${esc(t(lang, "qrpay_alt"))}" width="1308" height="1460" loading="lazy" decoding="async">
           <dl class="pay-list qrpay-info">
             <div><dt>${esc(t(lang, "qrpay_recipient"))}</dt><dd class="qrpay-recipient">${esc(QR_PAY_RECIPIENT_MASKED)}</dd></div>
             <div><dt>${esc(t(lang, "qrpay_amount"))}</dt><dd class="qrpay-amount">${esc(formatBaht(lang, app.price_baht))}</dd></div>
